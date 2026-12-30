@@ -1,14 +1,14 @@
 //! Puts the adapters into the use cases. The only place that knows both.
 
 use std::error::Error;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use depesche_adapters::clock::SystemClock;
 use depesche_adapters::imap::Imap;
 use depesche_adapters::keychain::Keychain;
 use depesche_adapters::mime::Mime;
 use depesche_adapters::smtp::Smtp;
-use depesche_adapters::sqlite::Database;
+use depesche_adapters::sqlite::{self, Database};
 use depesche_application::accounts::AccountService;
 use depesche_application::compose::ComposeService;
 use depesche_application::folders::FolderService;
@@ -26,6 +26,8 @@ pub struct Services {
     pub mail: MailService,
     pub preferences: PreferenceService,
     pub sync: Arc<SyncService>,
+    /// Windows had no key that opens the database, so the app starts with an empty one.
+    pub has_lost_data: bool,
 }
 
 /// A development build keeps its test accounts apart from the installed app, under the project's first name.
@@ -41,8 +43,15 @@ impl Services {
         let folder = app.path().app_local_data_dir()?.join(PROFILE);
         std::fs::create_dir_all(&folder)?;
 
-        let database = Arc::new(Database::open(&folder.join("mail.db"))?);
         let secrets = Arc::new(Keychain::open(PROFILE)?);
+        let path = folder.join("mail.db");
+        let key = secrets.database_key()?;
+        let has_lost_data = sqlite::is_encrypted(&path)? && !key.map_or(Ok(false), |key| sqlite::fits(&path, &key))?;
+        if has_lost_data {
+            sqlite::set_aside(&path)?;
+        }
+        let key = key.map_or_else(|| secrets.create_database_key(), Ok)?;
+        let database = Arc::new(Database::open(&path, &key)?);
         let format = Arc::new(Mime);
         let sender = Arc::new(Smtp);
         let server = Arc::new(Imap);
@@ -77,11 +86,13 @@ impl Services {
                 clock: Arc::new(SystemClock),
                 sync: sync.clone(),
                 events: events.clone(),
+                sending: Mutex::default(),
             },
             folders: FolderService { messages: database.clone(), sync: sync.clone(), events: events.clone() },
             mail: MailService { messages: database.clone(), preferences: database.clone(), format: format.clone(), sync: sync.clone(), events: events.clone() },
             preferences: PreferenceService { store: database, format, sync: sync.clone(), events },
             sync,
+            has_lost_data,
         })
     }
 }

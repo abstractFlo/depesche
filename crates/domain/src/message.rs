@@ -4,7 +4,7 @@ use crate::address::EmailAddress;
 use crate::id::{AccountId, FolderId, LabelId, MessageId, ThreadId};
 
 /// The part of a message that comes from its header fields.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct Envelope {

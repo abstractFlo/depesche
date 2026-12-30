@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::hash::{BuildHasher, RandomState};
 use std::sync::Arc;
 
 use depesche_domain::conversation::without_copies;
@@ -41,7 +42,8 @@ impl MailService {
         messages.retain(|message| message.folder_id == anchor.folder_id || !discarded.contains(&message.folder_id));
         // of several copies, the one in the folder at hand is the one to act on
         messages.sort_by_key(|message| message.folder_id != anchor.folder_id);
-        let mut messages = without_copies(messages);
+        let hashes = RandomState::new();
+        let mut messages = without_copies(messages, |message| Ok::<_, Error>(hashes.hash_one(body_of(&self.messages.source(message.id)?))))?;
         messages.sort_by_key(|message| (message.envelope.date, message.id));
         Ok(messages)
     }
@@ -125,4 +127,10 @@ impl MailService {
     fn folder_for(&self, account: AccountId, role: FolderRole) -> Result<Option<FolderId>> {
         Ok(self.messages.folders(account)?.into_iter().find(|folder| folder.role == role).map(|folder| folder.id))
     }
+}
+
+/// A message without its header, which every server on the way adds to. The first empty line ends it, however it is written.
+fn body_of(source: &[u8]) -> &[u8] {
+    let is_end = |at: &usize| source[*at..].starts_with(b"\n\r\n") || source[*at..].starts_with(b"\n\n");
+    (0..source.len()).find(is_end).map_or(source, |end| &source[end..])
 }

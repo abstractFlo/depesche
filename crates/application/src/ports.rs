@@ -120,7 +120,7 @@ pub trait DraftStore: Send + Sync {
     fn update_draft(&self, id: DraftId, content: &DraftContent) -> Result<()>;
     fn delete_draft(&self, id: DraftId) -> Result<()>;
     fn add_attachment(&self, draft: DraftId, file: &File) -> Result<()>;
-    fn remove_attachment(&self, id: DraftAttachmentId) -> Result<()>;
+    fn remove_attachment(&self, draft: DraftId, id: DraftAttachmentId) -> Result<()>;
     fn attachment_files(&self, draft: DraftId) -> Result<Vec<File>>;
 }
 

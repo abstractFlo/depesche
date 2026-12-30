@@ -39,8 +39,11 @@ impl AccountService {
         let current = self.accounts.account(account.id)?;
         let servers_changed = (&current.profile.incoming, &current.profile.outgoing) != (&account.profile.incoming, &account.profile.outgoing);
         if servers_changed || password.is_some() {
+            let moved = current.profile.incoming.host != account.profile.incoming.host || current.profile.outgoing.host != account.profile.outgoing.host;
             let password = match password {
                 Some(password) => password.to_owned(),
+                // the stored password goes only to the servers it was entered for
+                None if moved => return Err(Error::Authentication("another server needs the password again".to_owned())),
                 None => self.secrets.password(account.id)?,
             };
             self.check(&account.profile, &password).await?;

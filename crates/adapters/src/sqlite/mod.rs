@@ -1,7 +1,8 @@
-//! The local store: one SQLite database for everything but passwords.
+//! The local store: one encrypted SQLite database for everything but passwords.
 
 mod accounts;
 mod drafts;
+mod encryption;
 mod messages;
 mod preferences;
 #[cfg(test)]
@@ -16,15 +17,21 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 
 /// One entry per version of the schema: a database is brought up to date by those it has not seen yet.
-const MIGRATIONS: &[&str] = &[include_str!("schema.sql"), include_str!("folder_delimiter.sql")];
+const MIGRATIONS: &[&str] = &[include_str!("schema.sql"), include_str!("folder_delimiter.sql"), include_str!("ids.sql")];
+
+pub use encryption::{Key, fits, is_encrypted, set_aside};
 
 pub struct Database {
     connection: Mutex<Connection>,
 }
 
 impl Database {
-    pub fn open(path: &Path) -> Result<Self> {
-        let mut connection = Connection::open(path).map_err(failed)?;
+    pub fn open(path: &Path, key: &Key) -> Result<Self> {
+        encryption::encrypt_plain(path, key)?;
+        Self::prepare(encryption::open(path, key)?)
+    }
+
+    fn prepare(mut connection: Connection) -> Result<Self> {
         connection.execute_batch("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON;").map_err(failed)?;
         let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0)).map_err(failed)?;
         for (number, migration) in (1_u32..).zip(MIGRATIONS).skip(version as usize) {
@@ -80,6 +87,14 @@ fn all<T>(connection: &Connection, sql: &str, params: impl Params, read: impl Fn
 
 fn optional<T>(connection: &Connection, sql: &str, params: impl Params, read: impl FnOnce(&Row<'_>) -> rusqlite::Result<T>) -> Result<Option<T>> {
     connection.prepare_cached(sql).and_then(|mut statement| statement.query_row(params, read).optional()).map_err(failed)
+}
+
+fn new_id(connection: &Connection) -> Result<i64> {
+    execute(connection, "INSERT INTO ids DEFAULT VALUES", [])?;
+    let id = connection.last_insert_rowid();
+    // SQLite remembers the highest one by itself
+    execute(connection, "DELETE FROM ids", [])?;
+    Ok(id)
 }
 
 fn to_json(value: &impl Serialize) -> Result<String> {

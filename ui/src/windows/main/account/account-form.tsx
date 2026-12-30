@@ -87,6 +87,9 @@ function ProfileForm({ id, initial, onDone }: { id: AccountId | null; initial: A
     };
   }, [client, profile.address, ownServers]);
 
+  // the stored password goes only to the servers it was entered for
+  const needsPassword = id === null || profile.incoming.host !== initial.incoming.host || profile.outgoing.host !== initial.outgoing.host;
+
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     setIsBusy(true);
@@ -110,8 +113,8 @@ function ProfileForm({ id, initial, onDone }: { id: AccountId | null; initial: A
           <TextInput type="email" required autoFocus value={profile.address} onChange={(event) => change({ address: event.target.value })} placeholder="anna@example.org" />
         </Field>
         {hint && <p className="rounded-xl bg-field px-3 py-2">{HINTS[hint]}</p>}
-        <Field label="Passwort" hint={id === null ? undefined : "Leer lassen, um das gespeicherte Passwort zu behalten."}>
-          <TextInput type="password" required={id === null} value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="off" />
+        <Field label="Passwort" hint={id === null ? undefined : needsPassword ? "Für einen anderen Server bitte noch einmal eingeben." : "Leer lassen, um das gespeicherte Passwort zu behalten."}>
+          <TextInput type="password" required={needsPassword} value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="off" />
         </Field>
         <div className="grid grid-cols-2 gap-3">
           <Field label="Dein Name" hint="Sehen die Empfänger">

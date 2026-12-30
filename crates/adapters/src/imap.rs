@@ -6,6 +6,8 @@ use async_imap::extensions::idle::IdleResponse;
 use async_imap::types::{Fetch, Flag, Name, NameAttribute};
 use async_imap::{Client, Session};
 use async_trait::async_trait;
+use base64::Engine;
+use base64::prelude::BASE64_STANDARD_NO_PAD;
 use depesche_application::ports::{FetchedMessage, FlagChange, Flags, MailServer, MailSession, OpenedFolder, RemoteFolder, Watch};
 use depesche_application::{Error, Result};
 use depesche_domain::account::{AccountProfile, Security};
@@ -19,7 +21,7 @@ use tokio::time::{Instant, timeout};
 use crate::tls::encrypt;
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(20);
-/// Long enough for a batch of large messages over a slow line.
+/// Long enough for one large message over a slow line.
 const COMMAND_TIMEOUT: Duration = Duration::from_secs(180);
 /// Servers end an IDLE after 30 minutes, and routers forget silent connections earlier than that.
 const IDLE_RENEWAL: Duration = Duration::from_secs(9 * 60);
@@ -138,18 +140,26 @@ impl MailSession for ImapSession {
 
     async fn fetch(&mut self, uids: &[u32]) -> Result<Vec<FetchedMessage>> {
         let session = self.session()?;
-        let fetched: Vec<Fetch> = run(async { session.uid_fetch(uid_set(uids), "(UID FLAGS INTERNALDATE BODY.PEEK[])").await?.try_collect().await }).await?;
-        Ok(fetched
-            .iter()
-            .filter_map(|fetch| {
-                Some(FetchedMessage {
-                    uid: fetch.uid?,
-                    flags: flags_of(fetch),
-                    received_at: fetch.internal_date().map_or(0, |date| date.timestamp().as_second()),
-                    source: fetch.body()?.to_vec(),
-                })
-            })
-            .collect())
+        let mut stream = run(session.uid_fetch(uid_set(uids), "(UID FLAGS INTERNALDATE BODY.PEEK[])")).await?;
+        let mut messages = Vec::new();
+        // the limit is for each message, not for all of them together
+        let problem = loop {
+            match run(stream.try_next()).await {
+                Ok(Some(fetch)) => messages.extend(message_of(&fetch)),
+                Ok(None) => break None,
+                Err(error) => break Some(error),
+            }
+        };
+        drop(stream);
+        match problem {
+            None => Ok(messages),
+            Some(error) if messages.is_empty() => Err(error),
+            Some(_) => {
+                // what arrived is kept, and the next command reports the lost connection
+                self.session = None;
+                Ok(messages)
+            }
+        }
     }
 
     async fn flags(&mut self, first: u32, last: u32) -> Result<Vec<(u32, Flags)>> {
@@ -176,11 +186,11 @@ impl MailSession for ImapSession {
             return run(session.uid_mv(&set, folder)).await;
         }
         run(session.uid_copy(&set, folder)).await?;
-        self.remove(&set).await
+        self.remove(uids).await
     }
 
     async fn delete(&mut self, uid: u32) -> Result<()> {
-        self.remove(&uid.to_string()).await
+        self.remove(&[uid]).await
     }
 
     async fn append(&mut self, folder: &str, source: &[u8]) -> Result<()> {
@@ -193,7 +203,12 @@ impl MailSession for ImapSession {
             return Ok(None);
         }
         let session = self.session()?;
-        Ok(run(session.uid_search(format!("HEADER Message-ID \"{message_id}\""))).await?.into_iter().max())
+        let found: Vec<u32> = run(session.uid_search(format!("HEADER Message-ID \"{message_id}\""))).await?.into_iter().collect();
+        if found.is_empty() {
+            return Ok(None);
+        }
+        // the search also finds longer Message-IDs that contain this one
+        Ok(self.message_ids(&found).await?.into_iter().filter(|(_, id)| id == message_id).map(|(uid, _)| uid).max())
     }
 
     async fn watch(&mut self, inbox: &str, call: &Notify, limit: Duration) -> Result<Watch> {
@@ -233,19 +248,26 @@ impl MailSession for ImapSession {
 }
 
 impl ImapSession {
-    async fn remove(&mut self, uids: &str) -> Result<()> {
-        self.store(uids, "+FLAGS (\\Deleted)").await?;
-        let only_these = self.has_uidplus;
+    async fn remove(&mut self, uids: &[u32]) -> Result<()> {
+        let set = uid_set(uids);
+        if self.has_uidplus {
+            self.store(&set, "+FLAGS (\\Deleted)").await?;
+            let session = self.session()?;
+            return run(async { session.uid_expunge(&set).await?.try_collect::<Vec<_>>().await }).await.map(drop);
+        }
+        // EXPUNGE takes every marked message, so those another program marked lose their mark for that moment
         let session = self.session()?;
-        run(async {
-            if only_these {
-                session.uid_expunge(uids).await?.try_collect::<Vec<_>>().await?;
-            } else {
-                session.expunge().await?.try_collect::<Vec<_>>().await?;
-            }
-            Ok(())
-        })
-        .await
+        let others: Vec<u32> = run(session.uid_search("DELETED")).await?.into_iter().filter(|uid| !uids.contains(uid)).collect();
+        if !others.is_empty() {
+            self.store(&uid_set(&others), "-FLAGS (\\Deleted)").await?;
+        }
+        self.store(&set, "+FLAGS (\\Deleted)").await?;
+        let session = self.session()?;
+        run(async { session.expunge().await?.try_collect::<Vec<_>>().await }).await?;
+        if !others.is_empty() {
+            self.store(&uid_set(&others), "+FLAGS (\\Deleted)").await?;
+        }
+        Ok(())
     }
 
     async fn store(&mut self, uids: &str, query: &str) -> Result<()> {
@@ -255,6 +277,15 @@ impl ImapSession {
     }
 }
 
+fn message_of(fetch: &Fetch) -> Option<FetchedMessage> {
+    Some(FetchedMessage {
+        uid: fetch.uid?,
+        flags: flags_of(fetch),
+        received_at: fetch.internal_date().map_or(0, |date| date.timestamp().as_second()),
+        source: fetch.body()?.to_vec(),
+    })
+}
+
 fn uid_set(uids: &[u32]) -> String {
     uids.iter().map(ToString::to_string).collect::<Vec<_>>().join(",")
 }
@@ -262,7 +293,7 @@ fn uid_set(uids: &[u32]) -> String {
 /// What to show for a folder, and whether its role comes from the server.
 fn describe(name: &Name) -> (RemoteFolder, bool) {
     let remote_name = name.name().to_owned();
-    let readable = utf7_imap::decode_utf7_imap(remote_name.clone());
+    let readable = decode_name(&remote_name).unwrap_or_else(|| remote_name.clone());
     let mut path: Vec<&str> = match name.delimiter() {
         Some(delimiter) if !delimiter.is_empty() => readable.split(delimiter).collect(),
         _ => vec![&readable],
@@ -294,6 +325,26 @@ fn describe(name: &Name) -> (RemoteFolder, bool) {
     };
     let delimiter = name.delimiter().filter(|delimiter| !delimiter.is_empty()).map(str::to_owned);
     (RemoteFolder { remote_name, delimiter, name: own_name, depth, role }, special.is_some() || role == FolderRole::Inbox)
+}
+
+/// Reads modified UTF-7 (RFC 3501, 5.1.3). `None` for a name that is none: servers and other clients get it wrong.
+fn decode_name(name: &str) -> Option<String> {
+    let mut readable = String::new();
+    let mut rest = name;
+    while let Some((plain, after)) = rest.split_once('&') {
+        let (encoded, tail) = after.split_once('-')?;
+        readable.push_str(plain);
+        if encoded.is_empty() {
+            readable.push('&');
+        } else {
+            let bytes = BASE64_STANDARD_NO_PAD.decode(encoded.replace(',', "/")).ok()?;
+            let (units, []) = bytes.as_chunks::<2>() else { return None };
+            readable.push_str(&String::from_utf16(&units.iter().map(|unit| u16::from_be_bytes(*unit)).collect::<Vec<_>>()).ok()?);
+        }
+        rest = tail;
+    }
+    readable.push_str(rest);
+    Some(readable)
 }
 
 fn position(role: FolderRole) -> u8 {
@@ -339,4 +390,20 @@ fn server_text(reason: &StatusResponse) -> String {
 
 fn timed_out() -> Error {
     Error::Network("the server takes too long to answer".to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn folder_names_are_read_or_left_as_they_are() {
+        assert_eq!(decode_name("Entw&APw-rfe").as_deref(), Some("Entwürfe"));
+        assert_eq!(decode_name("Messe &- Events").as_deref(), Some("Messe & Events"));
+        assert_eq!(decode_name("&2D3eAA-").as_deref(), Some("😀"));
+        // written by programs that do not know the encoding
+        for wrong in ["Q&A-Liste", "Q&A", "&2D0-", "&AA-", "&ü-"] {
+            assert_eq!(decode_name(wrong), None, "{wrong}");
+        }
+    }
 }

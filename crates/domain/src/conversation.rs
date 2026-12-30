@@ -1,15 +1,29 @@
 //! Rules for what belongs together and who gets an answer.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use crate::address::EmailAddress;
 use crate::message::{Envelope, Message};
 
 /// A message can lie in several folders (sent to oneself, Gmail's "All Mail"); a conversation shows it once.
 /// Expects the copies to prefer first.
-pub fn without_copies(messages: Vec<Message>) -> Vec<Message> {
+///
+/// The sender chooses the Message-ID, so it alone does not make a copy, or a forged message could hide the real one. `content`
+/// stands for what a message says, and is asked for only where an ID occurs more than once.
+pub fn without_copies<E>(messages: Vec<Message>, content: impl Fn(&Message) -> Result<u64, E>) -> Result<Vec<Message>, E> {
+    let mut uses = HashMap::new();
+    for id in messages.iter().filter_map(|message| message.envelope.message_id.clone()) {
+        *uses.entry(id).or_insert(0) += 1;
+    }
     let mut known = HashSet::new();
-    messages.into_iter().filter(|message| message.envelope.message_id.as_ref().is_none_or(|id| known.insert(id.clone()))).collect()
+    let mut kept = Vec::new();
+    for message in messages {
+        let is_alone = message.envelope.message_id.as_ref().is_none_or(|id| uses[id] == 1);
+        if is_alone || known.insert((message.envelope.clone(), content(&message)?)) {
+            kept.push(message);
+        }
+    }
+    Ok(kept)
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -57,6 +71,7 @@ fn prefixed(subject: &str, prefix: &str, known: &[&str]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::id::{AccountId, FolderId, MessageId, ThreadId};
 
     fn addresses(list: &[&str]) -> Vec<EmailAddress> {
         list.iter().map(|address| EmailAddress::new(None, address)).collect()
@@ -64,6 +79,30 @@ mod tests {
 
     fn envelope(from: &str, to: &[&str], cc: &[&str]) -> Envelope {
         Envelope { from: Some(EmailAddress::new(None, from)), to: addresses(to), cc: addresses(cc), ..Envelope::default() }
+    }
+
+    #[test]
+    fn a_forged_message_id_hides_nothing() {
+        let message = |id: i64, from: &str| Message {
+            id: MessageId(id),
+            account_id: AccountId(1),
+            folder_id: FolderId(id),
+            thread_id: ThreadId(1),
+            envelope: Envelope { message_id: Some("a".into()), ..envelope(from, &[], &[]) },
+            preview: String::new(),
+            seen: false,
+            flagged: false,
+            answered: false,
+            label_ids: Vec::new(),
+            attachments: Vec::new(),
+        };
+        let shown = |contents: [u64; 2], from: [&str; 2]| {
+            let messages = vec![message(0, from[0]), message(1, from[1])];
+            without_copies(messages, |message| Ok::<_, ()>(contents[usize::try_from(message.id.0).unwrap()])).unwrap().len()
+        };
+        assert_eq!(shown([7, 7], ["anna@x.org", "anna@x.org"]), 1);
+        assert_eq!(shown([7, 8], ["anna@x.org", "anna@x.org"]), 2);
+        assert_eq!(shown([7, 7], ["anna@x.org", "eve@x.org"]), 2);
     }
 
     #[test]

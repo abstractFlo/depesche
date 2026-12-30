@@ -42,11 +42,14 @@ impl Workspace {
 
     /// Windows lets no program delete itself, so a hidden shell does it, as soon as this one and its web view have ended.
     pub fn delete_after_exit(&self) -> Result<()> {
+        // by their full paths: programs are looked for beside this one first, and that is the downloads folder
+        let system = PathBuf::from(env::var_os("SystemRoot").unwrap_or_else(|| r"C:\Windows".into())).join("System32");
+        let ping = system.join("ping.exe");
         let (folder, webview, copy) = (self.0.display(), self.webview_data(), self.file(COPY));
         let delete = format!(r#"rd /s /q "{}" & del /q "{}" & rd "{folder}""#, webview.display(), copy.display());
-        Command::new("cmd.exe")
-            .raw_arg(format!(r#"/d /s /c "for /l %i in (1,1,20) do if exist "{folder}" (ping -n 2 127.0.0.1 & {delete})""#))
-            .current_dir(env::temp_dir())
+        Command::new(system.join("cmd.exe"))
+            .raw_arg(format!(r#"/d /s /c "for /l %i in (1,1,20) do if exist "{folder}" ("{}" -n 2 127.0.0.1 & {delete})""#, ping.display()))
+            .current_dir(system)
             .creation_flags(CREATE_NO_WINDOW)
             .spawn()
             .map(drop)
