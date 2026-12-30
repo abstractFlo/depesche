@@ -15,9 +15,16 @@ use crate::services::Services;
 /// The HTML parser remarks on markup that is only untidy, which mail often is.
 const LOGGED: &str = "warn,depesche=info,html5ever=error";
 
+/// How the setup (apps/setup) starts the app when it removes everything.
+const FORGET_PASSWORDS: &str = "--forget-passwords";
+
 fn main() {
     let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new(LOGGED));
     tracing_subscriber::fmt().with_env_filter(filter).init();
+
+    if std::env::args().nth(1).as_deref() == Some(FORGET_PASSWORDS) {
+        return services::forget_passwords().expect("the passwords stayed");
+    }
 
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _arguments, _folder| windows::show_main(app)))

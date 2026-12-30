@@ -88,6 +88,7 @@ label {
 }
 input {
   appearance: none;
+  flex-shrink: 0;
   display: grid;
   place-items: center;
   width: 20px;
@@ -168,38 +169,37 @@ section {
   backface-visibility: hidden;
   transition: transform 0.55s var(--ease-out);
 }
+/* Folded away, a part is turned past 90 degrees and shows its back, so nothing. */
+#strip i:not([data-open]) {
+  transform: var(--away);
+}
 /* the parts overlap by a hair, so that no seam shows between them */
-.stem {
+#strip .stem {
   clip-path: polygon(25% 21%, 43.2% 21%, 43.2% 79%, 25% 79%);
+  transform-origin: 25% 0;
+  --away: rotateY(-96deg);
 }
 #strip .top {
   clip-path: polygon(43% 21%, 48.2% 21%, 48.2% 39%, 43% 39%);
   transform-origin: 43% 0;
+  --away: rotateY(-96deg);
 }
 #strip .fold {
   z-index: 1;
   background: var(--fold);
   clip-path: polygon(48% 21%, 55% 21%, 78% 44%, 78% 50%, 60% 50%, 48% 39%);
   transform-origin: 48% 0;
+  --away: rotateY(-96deg);
 }
 #strip .slope {
   clip-path: polygon(60% 49.8%, 78% 49.8%, 78% 56%, 55% 79%, 48% 79%, 48% 61%);
   transform-origin: 0 50%;
+  --away: rotateX(96deg);
 }
 #strip .end {
   clip-path: polygon(43% 61%, 48.2% 61%, 48.2% 79%, 43% 79%);
   transform-origin: 48% 0;
-}
-/* How far the strip is folded: 0 is the stem alone, 4 the whole letter. Past 90 degrees a part shows its back, so nothing. */
-#strip[data-folds="0"] .top,
-:is(#strip[data-folds="0"], #strip[data-folds="1"]) .fold {
-  transform: rotateY(-96deg);
-}
-:is(#strip[data-folds="0"], #strip[data-folds="1"], #strip[data-folds="2"]) .slope {
-  transform: rotateX(96deg);
-}
-#strip:is([data-folds="0"], [data-folds="1"], [data-folds="2"], [data-folds="3"]) .end {
-  transform: rotateY(96deg);
+  --away: rotateY(96deg);
 }
 @media (prefers-reduced-motion: reduce) {
   * {

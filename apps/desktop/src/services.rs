@@ -31,6 +31,11 @@ pub struct Services {
 /// A development build keeps its test accounts apart from the installed app, under the project's first name.
 const PROFILE: &str = if cfg!(debug_assertions) { "mailapp-dev" } else { "depesche" };
 
+/// Deletes the passwords from Windows, which removing the app would leave behind.
+pub fn forget_passwords() -> depesche_application::Result<()> {
+    Keychain::open(PROFILE)?.forget_all()
+}
+
 impl Services {
     pub fn connect(app: &AppHandle) -> Result<Self, Box<dyn Error>> {
         let folder = app.path().app_local_data_dir()?.join(PROFILE);

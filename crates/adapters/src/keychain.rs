@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use depesche_application::ports::SecretStore;
 use depesche_application::{Error, Result};
 use depesche_domain::id::AccountId;
@@ -14,6 +16,15 @@ impl Keychain {
         #[cfg(windows)]
         keyring_core::set_default_store(windows_native_keyring_store::Store::new().map_err(failed)?);
         Ok(Self { service: service.to_owned() })
+    }
+
+    /// Deletes the passwords of all accounts, for removing the app.
+    pub fn forget_all(&self) -> Result<()> {
+        let pattern = format!(r"^account-\d+\.{}$", self.service);
+        for entry in Entry::search(&HashMap::from([("pattern", pattern.as_str())])).map_err(failed)? {
+            entry.delete_credential().map_err(failed)?;
+        }
+        Ok(())
     }
 
     fn entry(&self, account: AccountId) -> Result<Entry> {

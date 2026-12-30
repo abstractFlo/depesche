@@ -18,7 +18,7 @@ Tauri 2, Rust, React und Tailwind, nach der hexagonalen Architektur. Abhängigke
 | `crates/application` | Anwendungsfälle und die Schnittstellen, die sie brauchen (`ports.rs`) |
 | `crates/adapters` | IMAP, SMTP, MIME, SQLite, Anmeldeinformationen |
 | `apps/desktop` | Das Programm: Fenster, Infobereich, Befehle für die Oberfläche |
-| `apps/setup` | Das Fenster des Installers |
+| `apps/setup` | Das Fenster zum Installieren und Entfernen |
 | `ui` | Die Oberfläche |
 
 ## Entwickeln

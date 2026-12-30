@@ -28,4 +28,4 @@ uuid = { version = "1", features = ["v4"] }
 utf7-imap = "0.3.2"
 
 [target.'cfg(windows)'.dependencies]
-windows-native-keyring-store = "1"
+windows-native-keyring-store = { version = "1", features = ["search"] }
