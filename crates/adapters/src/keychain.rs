@@ -5,7 +5,11 @@ use depesche_application::{Error, Result};
 use depesche_domain::id::AccountId;
 use keyring_core::Entry;
 
-/// Passwords in the credential store of Windows.
+use crate::sqlite::Key;
+
+const DATABASE: &str = "database";
+
+/// Passwords, and the key of the local database, in the credential store of Windows.
 pub struct Keychain {
     service: String,
 }
@@ -18,13 +22,34 @@ impl Keychain {
         Ok(Self { service: service.to_owned() })
     }
 
-    /// Deletes the passwords of all accounts, for removing the app.
+    /// The key of the local database. `None` before the first start, and when Windows has lost it.
+    pub fn database_key(&self) -> Result<Option<Key>> {
+        match self.database()?.get_secret() {
+            Ok(key) => key.try_into().map(Some).map_err(|_| Error::Secrets("the database key is damaged".to_owned())),
+            Err(keyring_core::Error::NoEntry) => Ok(None),
+            Err(error) => Err(failed(error)),
+        }
+    }
+
+    /// Makes a key and stores it. A key that did not arrive would lock the user out, so it is read back.
+    pub fn create_database_key(&self) -> Result<Key> {
+        let mut key = Key::default();
+        getrandom::fill(&mut key).map_err(|error| Error::Secrets(error.to_string()))?;
+        self.database()?.set_secret(&key).map_err(failed)?;
+        if self.database_key()? == Some(key) { Ok(key) } else { Err(Error::Secrets("the database key was not stored".to_owned())) }
+    }
+
+    /// Deletes the passwords of all accounts and the key of the database, for removing the app.
     pub fn forget_all(&self) -> Result<()> {
-        let pattern = format!(r"^account-\d+\.{}$", self.service);
+        let pattern = format!(r"^(account-\d+|{DATABASE})\.{}$", self.service);
         for entry in Entry::search(&HashMap::from([("pattern", pattern.as_str())])).map_err(failed)? {
             entry.delete_credential().map_err(failed)?;
         }
         Ok(())
+    }
+
+    fn database(&self) -> Result<Entry> {
+        Entry::new(&self.service, DATABASE).map_err(failed)
     }
 
     fn entry(&self, account: AccountId) -> Result<Entry> {

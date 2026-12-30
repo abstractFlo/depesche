@@ -153,8 +153,31 @@ fn name_of(part: &MessagePart<'_>, index: u32) -> String {
     let subject = || part.nested().map(|message| format!("{}.eml", message.headers().subject().unwrap_or("Nachricht")));
     let name = part.attachment_name().map(str::to_owned).or_else(subject).unwrap_or_else(|| format!("Anhang {}", index + 1));
     // the sender chose the name, and it must stay a name: no folders, nothing Windows cannot store
-    let name: String = name.chars().map(|c| if c.is_control() || r#"/\:*?"<>|"#.contains(c) { '_' } else { c }).collect();
-    name.trim().trim_matches('.').to_owned()
+    file_name(&name, index)
+}
+
+/// Makes a file name of what the sender wrote: one Windows can store, whose ending the reader sees.
+fn file_name(name: &str, index: u32) -> String {
+    const LONGEST: usize = 120;
+    const DEVICES: &[&str] = &["con", "prn", "aux", "nul", "conin$", "conout$"];
+    // these turn the writing direction or are invisible: "rechnung\u{202E}fdp.exe" reads as "rechnungexe.pdf"
+    let is_hidden = |c: char| matches!(c, '\u{061C}' | '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2060}'..='\u{2069}' | '\u{FEFF}');
+    let clean: String = name.chars().filter(|c| !is_hidden(*c)).map(|c| if c.is_control() || r#"/\:*?"<>|"#.contains(c) { '_' } else { c }).collect();
+    let clean = clean.split_whitespace().collect::<Vec<_>>().join(" ");
+    let clean = clean.trim_matches(['.', ' ']);
+    if clean.is_empty() {
+        return format!("Anhang {}", index + 1);
+    }
+    let stem = clean.split('.').next().unwrap_or_default().trim_end().to_lowercase();
+    let is_port = |port: &str| stem.strip_prefix(port).is_some_and(|number| number.chars().count() == 1 && !number.starts_with('0'));
+    let clean = if DEVICES.contains(&stem.as_str()) || is_port("com") || is_port("lpt") { format!("_{clean}") } else { clean.to_owned() };
+    let length = clean.chars().count();
+    if length <= LONGEST {
+        return clean;
+    }
+    let start: String = clean.chars().take(LONGEST / 2).collect();
+    let end: String = clean.chars().skip(length - LONGEST / 2).collect();
+    format!("{start}…{end}")
 }
 
 fn media_type_of(part: &MessagePart<'_>) -> String {
@@ -202,6 +225,9 @@ fn clean(html: &str, images: HashMap<String, String>) -> String {
         "valign",
         "width",
     ];
+    if is_too_deep(html) {
+        return Mime.to_html(&html_to_text(html));
+    }
     ammonia::Builder::default()
         .add_tags(["font", "style"])
         .clean_content_tags(["script", "title"].into())
@@ -209,18 +235,85 @@ fn clean(html: &str, images: HashMap<String, String>) -> String {
         .add_tag_attributes("blockquote", ["type"])
         .url_schemes(["cid", "data", "http", "https", "mailto", "tel"].into())
         .url_relative(ammonia::UrlRelative::Deny)
-        .attribute_filter(move |element, attribute, value| match value.split_once(':') {
-            Some(("cid", id)) => images.get(id).map(|image| Cow::Owned(image.clone())),
-            Some(("data", rest)) if attribute != "style" => (element == "img" && rest.starts_with("image/")).then_some(Cow::Borrowed(value)),
-            _ => Some(Cow::Borrowed(value)),
+        .attribute_filter(move |element, attribute, value| {
+            if !matches!(attribute, "href" | "src" | "background" | "cite") {
+                return Some(Cow::Borrowed(value));
+            }
+            let Some((scheme, rest)) = value.split_once(':') else { return Some(Cow::Borrowed(value)) };
+            // browsers read "DATA:", " data:" and "da\nta:" as the same scheme
+            let scheme: String = scheme.chars().filter(|c| !c.is_whitespace() && !c.is_control()).collect();
+            match scheme.to_ascii_lowercase().as_str() {
+                "cid" => images.get(rest).map(|image| Cow::Owned(image.clone())),
+                "data" => (element == "img" && rest.starts_with("image/")).then_some(Cow::Borrowed(value)),
+                _ => Some(Cow::Borrowed(value)),
+            }
         })
         .clean(html)
         .to_string()
 }
 
+/// Whether elements lie deeper in each other than browsers go. The cleaner's time grows with the square of the depth.
+fn is_too_deep(html: &str) -> bool {
+    const DEEPEST: usize = 512;
+    /// They hold nothing, or end by themselves where the next one starts.
+    const FLAT: &[&str] = &[
+        "area", "base", "br", "col", "dd", "dt", "embed", "hr", "img", "input", "li", "link", "meta", "option", "p", "source", "tbody", "td", "tfoot", "th",
+        "thead", "tr", "track", "wbr",
+    ];
+    let mut open: HashMap<String, usize> = HashMap::new();
+    let mut depth = 0;
+    for tag in html.split('<').skip(1) {
+        let (is_end, tag) = tag.strip_prefix('/').map_or((false, tag), |tag| (true, tag));
+        let name = tag.split(|c: char| c.is_ascii_whitespace() || c == '/' || c == '>').next().unwrap_or_default().to_ascii_lowercase();
+        if !name.starts_with(|c: char| c.is_ascii_alphabetic()) || FLAT.contains(&name.as_str()) {
+            continue;
+        }
+        let count = open.entry(name).or_default();
+        if !is_end {
+            *count += 1;
+            depth += 1;
+        } else if *count > 0 {
+            // an end without a start closes nothing
+            *count -= 1;
+            depth -= 1;
+        }
+        if depth > DEEPEST {
+            return true;
+        }
+    }
+    false
+}
+
+/// Rather says so once too often: the view blocks them either way, and only this tells the user. Expects cleaned HTML.
 fn has_remote_images(html: &str) -> bool {
     let html = html.to_lowercase();
-    ["src=\"http", "background=\"http", "url(http", "url('http", "url(\"http", "url(&quot;http"].iter().any(|sign| html.contains(sign))
+    let after = |start: &'static str, end: &'static str| html.split(start).skip(1).filter_map(move |rest| rest.split_once(end)).map(|(inside, _)| inside);
+    let is_remote = |css: &str| {
+        let css = without_escapes(&css.replace("&quot;", "\"")).to_lowercase();
+        let is_own = |target: &str| {
+            let target = target.trim_start_matches(|c: char| c.is_whitespace() || c == '"' || c == '\'');
+            ["data:", "cid:", "#"].iter().any(|own| target.starts_with(own))
+        };
+        css.contains("@import") || css.contains("image-set(") || css.split("url(").skip(1).any(|target| !is_own(target))
+    };
+    ["src=\"http", "background=\"http"].iter().any(|sign| html.contains(sign)) || after("style=\"", "\"").chain(after("<style", "</style")).any(is_remote)
+}
+
+/// Reads the escapes of CSS, which can hide a word: `\\75 rl(` is `url(`.
+fn without_escapes(css: &str) -> String {
+    let mut result = String::with_capacity(css.len());
+    let mut rest = css;
+    while let Some((before, escaped)) = rest.split_once('\\') {
+        result.push_str(before);
+        let digits = escaped.bytes().take(6).take_while(u8::is_ascii_hexdigit).count();
+        rest = &escaped[digits..];
+        if let Ok(code) = u32::from_str_radix(&escaped[..digits], 16) {
+            result.push(char::from_u32(code).unwrap_or(char::REPLACEMENT_CHARACTER));
+            rest = rest.strip_prefix(|c: char| c.is_ascii_whitespace()).unwrap_or(rest);
+        }
+    }
+    result.push_str(rest);
+    result
 }
 
 // ---- writing ----
@@ -280,4 +373,61 @@ fn content_type(media_type: &str) -> ContentType {
 
 fn invalid(error: lettre::error::Error) -> Error {
     Error::Refused(error.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_file_name_shows_its_ending_and_can_be_stored() {
+        for (sent, stored) in [
+            ("Rechnung 2026.pdf", "Rechnung 2026.pdf"),
+            ("rechnung\u{202E}fdp.exe", "rechnungfdp.exe"),
+            ("bild.jpg                                        .exe", "bild.jpg .exe"),
+            ("..\\..\\start.bat", "_.._start.bat"),
+            ("aux.txt", "_aux.txt"),
+            ("...", "Anhang 1"),
+        ] {
+            assert_eq!(file_name(sent, 0), stored);
+        }
+        let long = file_name(&format!("{}.exe", "a".repeat(500)), 0);
+        assert!(long.ends_with(".exe") && long.chars().count() < 130);
+    }
+
+    #[test]
+    fn cleaning_leaves_no_way_around() {
+        let clean = |html: &str| clean(html, HashMap::new());
+        for link in ["data:text/html,x", " DATA:text/html,x", "da\nta:text/html,x", "javascript:x", "java\tscript:x"] {
+            assert!(!clean(&format!(r#"<a href="{link}">x</a>"#)).contains(":text"), "{link}");
+            assert!(!clean(&format!(r#"<a href="{link}">x</a>"#)).contains("script"), "{link}");
+        }
+        assert!(clean(r#"<img src="data:image/png;base64,AA">"#).contains("data:image/png"));
+
+        // far more than browsers nest, and enough to keep the cleaner busy for a minute
+        let nested = clean(&format!("{}text", "<div>".repeat(200_000)));
+        assert!(nested.contains("text") && !nested.contains("<div><div>"));
+        let table = format!("<table>{}</table>", "<tr><td>cell<p>text<br>".repeat(5_000));
+        assert!(clean(&table).contains("<td>"));
+    }
+
+    #[test]
+    fn remote_pictures_are_noticed() {
+        let is_noticed = |html: &str| has_remote_images(&clean(html, HashMap::new()));
+        for html in [
+            r#"<img src="https://x.test/a.png">"#,
+            r#"<p style="background: url( 'https://x.test/a.png')">"#,
+            r#"<p style="background: \75 rl(//x.test/a.png)">"#,
+            r#"<style>@import "https://x.test/a.css";</style>"#,
+        ] {
+            assert!(is_noticed(html), "{html}");
+        }
+        for html in [
+            r#"<p>url(https://x.test) C:\temp</p>"#,
+            r#"<style>v\:* { behavior: url(#default#VML) }</style>"#,
+            r#"<p style="background: url(data:image/png,x)">"#,
+        ] {
+            assert!(!is_noticed(html), "{html}");
+        }
+    }
 }

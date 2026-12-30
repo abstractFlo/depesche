@@ -1,4 +1,5 @@
-use std::sync::Arc;
+use std::collections::HashSet;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use depesche_domain::address::EmailAddress;
 use depesche_domain::conversation::{Recipients, forward_subject, reply_recipients, reply_subject};
@@ -38,6 +39,28 @@ pub struct ComposeService {
     pub clock: Arc<dyn Clock>,
     pub sync: Arc<SyncService>,
     pub events: Arc<dyn EventSink>,
+    /// The drafts on their way to a server.
+    pub sending: Mutex<HashSet<DraftId>>,
+}
+
+/// Holds a draft while it is sent.
+struct Sending<'a> {
+    drafts: &'a Mutex<HashSet<DraftId>>,
+    id: DraftId,
+}
+
+impl<'a> Sending<'a> {
+    fn begin(drafts: &'a Mutex<HashSet<DraftId>>, id: DraftId) -> Option<Self> {
+        let is_free = drafts.lock().unwrap_or_else(PoisonError::into_inner).insert(id);
+        // lazily: a `Self` made for nothing would release the draft again when it is dropped
+        is_free.then(|| Self { drafts, id })
+    }
+}
+
+impl Drop for Sending<'_> {
+    fn drop(&mut self) {
+        self.drafts.lock().unwrap_or_else(PoisonError::into_inner).remove(&self.id);
+    }
 }
 
 impl ComposeService {
@@ -87,12 +110,13 @@ impl ComposeService {
     }
 
     pub fn detach(&self, id: DraftId, attachment: DraftAttachmentId) -> Result<Draft> {
-        self.drafts.remove_attachment(attachment)?;
+        self.drafts.remove_attachment(id, attachment)?;
         self.drafts.draft(id)
     }
 
     /// Sends a draft. It stays a draft until the server has taken the message.
     pub async fn send(&self, id: DraftId) -> Result<()> {
+        let _sending = Sending::begin(&self.sending, id).ok_or_else(|| Error::Refused("the message is already being sent".to_owned()))?;
         let draft = self.drafts.draft(id)?;
         let account = self.accounts.account(draft.content.account_id)?;
         let to = parse_all(&draft.content.to)?;
@@ -117,7 +141,9 @@ impl ComposeService {
         self.sender.send(&account.profile, &self.secrets.password(account.id)?, &recipients, &source).await?;
 
         // The message is out: from here on nothing may look like a failure, or it would be sent twice.
-        self.drafts.delete_draft(id)?;
+        if let Err(error) = self.drafts.delete_draft(id) {
+            tracing::error!(%error, "a sent draft stayed");
+        }
         if let Err(error) = self.file_sent(&draft, &source) {
             tracing::warn!(%error, "the sent message was not filed");
         }
@@ -241,4 +267,22 @@ fn parse_all(addresses: &[String]) -> Result<Vec<EmailAddress>> {
 
 fn references_after(original: &Message) -> Vec<String> {
     original.envelope.references.iter().chain(&original.envelope.message_id).cloned().collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_draft_is_on_its_way_only_once() {
+        let drafts = Mutex::default();
+        let first = Sending::begin(&drafts, DraftId(1));
+        assert!(first.is_some());
+        assert!(Sending::begin(&drafts, DraftId(1)).is_none());
+        assert!(Sending::begin(&drafts, DraftId(2)).is_some());
+        // a refused second attempt has not released it
+        assert!(Sending::begin(&drafts, DraftId(1)).is_none());
+        drop(first);
+        assert!(Sending::begin(&drafts, DraftId(1)).is_some());
+    }
 }

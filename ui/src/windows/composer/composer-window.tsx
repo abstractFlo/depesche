@@ -13,7 +13,7 @@ import type { DraftId } from "../../core/bindings/DraftId";
 import type { Signature } from "../../core/bindings/Signature";
 import { useClient, useFrame } from "../../core/context";
 import { useAccounts, useSignatures } from "../../core/queries";
-import { errorText, fileSize } from "../../core/text";
+import { errorText, fileSize, isAppError } from "../../core/text";
 import { RecipientField } from "./recipient-field";
 
 const SAVE_AFTER_MS = 600;
@@ -68,12 +68,16 @@ function Composer({ draft, accounts, signatures }: { draft: Draft; accounts: Acc
   // Saves a moment after the last change, and what is left when the window closes.
   const unsaved = useRef<DraftContent>(undefined);
   const timer = useRef<number>(undefined);
-  const save = useCallback(async () => {
+  const takeUnsaved = useCallback(() => {
     window.clearTimeout(timer.current);
     const latest = unsaved.current;
     unsaved.current = undefined;
+    return latest;
+  }, []);
+  const save = useCallback(async () => {
+    const latest = takeUnsaved();
     if (latest) await client.saveDraft(draft.id, latest);
-  }, [client, draft.id]);
+  }, [client, draft.id, takeUnsaved]);
   const change = useCallback(
     (part: Partial<DraftContent>) =>
       setContent((current) => {
@@ -85,9 +89,21 @@ function Composer({ draft, accounts, signatures }: { draft: Draft; accounts: Acc
       }),
     [attempt, save],
   );
-  useEffect(() => frame.onClose(save), [frame, save]);
+  const saveForClosing = useCallback(async () => {
+    try {
+      await save();
+    } catch (problem) {
+      // a draft that was discarded in the list has nothing left to save, and must not hold its window
+      if (!isAppError(problem) || problem.kind !== "notFound") throw problem;
+    }
+  }, [save]);
+  useEffect(() => frame.onClose(saveForClosing), [frame, saveForClosing]);
 
+  // a ref, because a held Ctrl+Enter repeats faster than the window is drawn again
+  const isUnderWay = useRef(false);
   const send = async () => {
+    if (isUnderWay.current) return;
+    isUnderWay.current = true;
     // a recipient still being typed becomes one when its field loses the focus
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     await new Promise((resolve) => window.setTimeout(resolve));
@@ -96,10 +112,13 @@ function Composer({ draft, accounts, signatures }: { draft: Draft; accounts: Acc
     try {
       await save();
       await client.sendDraft(draft.id);
+      takeUnsaved();
       await frame.close();
     } catch (problem) {
       setError(errorText(problem));
       setIsSending(false);
+    } finally {
+      isUnderWay.current = false;
     }
   };
   const latestSend = useRef(send);
@@ -115,8 +134,7 @@ function Composer({ draft, accounts, signatures }: { draft: Draft; accounts: Acc
   const discard = async () => {
     const hasText = content.body.trim() !== "" || attachments.length > 0;
     if (hasText && !(await ask({ title: "Entwurf verwerfen?", text: "Der geschriebene Text und die Anhänge gehen verloren.", confirm: "Verwerfen" }))) return;
-    unsaved.current = undefined;
-    window.clearTimeout(timer.current);
+    takeUnsaved();
     if (await attempt(() => client.discardDraft(draft.id))) await frame.close();
   };
   const switchFormat = (format: BodyFormat) => {

@@ -12,7 +12,7 @@ use depesche_domain::account::Account;
 use depesche_domain::folder::{Folder, FolderRole};
 use depesche_domain::id::{AccountId, FolderId, MessageId};
 use tokio::sync::Notify;
-use tokio::task::JoinHandle;
+use tokio::task::{JoinHandle, JoinSet};
 
 use crate::ports::{
     AccountStore, Change, Event, EventSink, FetchedMessage, FlagChange, MailServer, MailSession, MessageFormat, MessageStore, NewMessage, Operation,
@@ -69,11 +69,14 @@ impl SyncService {
 
     /// Starts the account's worker, or starts it anew with changed settings. Needs a Tokio runtime.
     pub fn start(&self, account: AccountId) {
-        self.stop(account);
         let line = Arc::new(Line::default());
-        let worker = Worker { account, ports: Arc::clone(&self.ports), line: Arc::clone(&line) };
-        let task = tokio::spawn(worker.run());
-        self.workers().insert(account, Running { line, task });
+        let worker = Arc::new(Worker { account, ports: Arc::clone(&self.ports), line: Arc::clone(&line), synced: AtomicBool::new(false) });
+        // one lock for both, or two callers at once would leave a worker nobody can stop
+        let mut workers = self.workers();
+        if let Some(before) = workers.remove(&account) {
+            before.task.abort();
+        }
+        workers.insert(account, Running { line, task: tokio::spawn(worker.run()) });
     }
 
     pub fn stop(&self, account: AccountId) {
@@ -86,7 +89,7 @@ impl SyncService {
     /// has to `start` the worker again.
     pub async fn take_over(&self, account: AccountId) -> Result<Box<dyn MailSession>> {
         self.stop(account);
-        let worker = Worker { account, ports: Arc::clone(&self.ports), line: Arc::default() };
+        let worker = Worker { account, ports: Arc::clone(&self.ports), line: Arc::default(), synced: AtomicBool::new(false) };
         let mut session = worker.connect(&self.ports.accounts.account(account)?).await?;
         worker.push(&mut *session).await?;
         Ok(session)
@@ -121,16 +124,17 @@ struct Worker {
     account: AccountId,
     ports: Arc<SyncPorts>,
     line: Arc<Line>,
+    /// Whether this connection has got through all folders once.
+    synced: AtomicBool,
 }
 
 impl Worker {
-    async fn run(self) {
+    async fn run(self: Arc<Self>) {
         let mut retry_after = FIRST_RETRY;
         loop {
-            let mut connected = false;
-            let Err(error) = self.stay_connected(&mut connected).await;
+            let error = self.attempt().await;
             tracing::warn!(account = %self.account, %error, "sync stopped");
-            if connected {
+            if self.synced.swap(false, Ordering::AcqRel) {
                 retry_after = FIRST_RETRY;
             }
             if matches!(error, Error::Network(_)) {
@@ -147,12 +151,25 @@ impl Worker {
         }
     }
 
-    async fn stay_connected(&self, connected: &mut bool) -> Result<std::convert::Infallible> {
+    /// Runs in a task of its own, so that a panic ends this attempt and not the worker.
+    async fn attempt(self: &Arc<Self>) -> Error {
+        // a set ends its tasks when it is dropped, and so when the worker is stopped
+        let mut attempt = JoinSet::new();
+        let worker = Arc::clone(self);
+        attempt.spawn(async move { worker.stay_connected().await });
+        match attempt.join_next().await {
+            Some(Ok(Err(error))) => error,
+            Some(Err(error)) => Error::Internal(error.to_string()),
+            None => Error::Internal("the sync did not start".to_owned()),
+        }
+    }
+
+    async fn stay_connected(&self) -> Result<std::convert::Infallible> {
         self.report(SyncState::Syncing);
         let account = self.ports.accounts.account(self.account)?;
         let mut session = self.connect(&account).await?;
-        *connected = true;
         self.sync_all(&mut *session, &account).await?;
+        self.synced.store(true, Ordering::Release);
         loop {
             let interval = Duration::from_secs(u64::from(self.ports.preferences.settings()?.sync_interval_minutes) * 60);
             let folders = self.ports.messages.folders(self.account)?;

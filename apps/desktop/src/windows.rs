@@ -20,6 +20,10 @@ pub fn open_main(app: &AppHandle) -> tauri::Result<()> {
 }
 
 pub fn show_main(app: &AppHandle) {
+    // the app could not open its data and is only saying so
+    if app.try_state::<Services>().is_none() {
+        return;
+    }
     if let Err(error) = open_main(app) {
         tracing::error!(%error, "the main window did not open");
     }

@@ -4,7 +4,7 @@ use depesche_domain::draft::{Draft, DraftAttachment, DraftContent, DraftOrigin};
 use depesche_domain::id::{DraftAttachmentId, DraftId};
 use rusqlite::{Connection, Row};
 
-use super::{Database, all, json, optional, to_json};
+use super::{Database, all, execute, json, new_id, optional, to_json};
 
 fn read(row: &Row<'_>) -> rusqlite::Result<Draft> {
     Ok(Draft {
@@ -38,16 +38,23 @@ impl DraftStore for Database {
     }
 
     fn create_draft(&self, content: &DraftContent, origin: &DraftOrigin) -> Result<DraftId> {
-        self.insert(
-            "INSERT INTO drafts (account_id, content, origin, updated_at) VALUES (?, ?, ?, unixepoch())",
-            (content.account_id.0, to_json(content)?, to_json(origin)?),
-        )
-        .map(DraftId)
+        self.transaction(|transaction| {
+            let id = new_id(transaction)?;
+            execute(
+                transaction,
+                "INSERT INTO drafts (id, account_id, content, origin, updated_at) VALUES (?, ?, ?, ?, unixepoch())",
+                (id, content.account_id.0, to_json(content)?, to_json(origin)?),
+            )?;
+            Ok(DraftId(id))
+        })
     }
 
     fn update_draft(&self, id: DraftId, content: &DraftContent) -> Result<()> {
-        self.execute("UPDATE drafts SET account_id = ?, content = ?, updated_at = unixepoch() WHERE id = ?", (content.account_id.0, to_json(content)?, id.0))
-            .map(drop)
+        let sql = "UPDATE drafts SET account_id = ?, content = ?, updated_at = unixepoch() WHERE id = ?";
+        match self.execute(sql, (content.account_id.0, to_json(content)?, id.0))? {
+            0 => Err(depesche_application::Error::NotFound("the draft".to_owned())),
+            _ => Ok(()),
+        }
     }
 
     fn delete_draft(&self, id: DraftId) -> Result<()> {
@@ -62,8 +69,8 @@ impl DraftStore for Database {
         .map(drop)
     }
 
-    fn remove_attachment(&self, id: DraftAttachmentId) -> Result<()> {
-        self.execute("DELETE FROM draft_attachments WHERE id = ?", [id.0]).map(drop)
+    fn remove_attachment(&self, draft: DraftId, id: DraftAttachmentId) -> Result<()> {
+        self.execute("DELETE FROM draft_attachments WHERE id = ? AND draft_id = ?", [id.0, draft.0]).map(drop)
     }
 
     fn attachment_files(&self, draft: DraftId) -> Result<Vec<File>> {

@@ -7,7 +7,7 @@ use depesche_domain::message::Message;
 use rusqlite::types::Value;
 use rusqlite::{Connection, OptionalExtension, Row, params_from_iter};
 
-use super::{Database, all, execute, failed, json, optional, to_json};
+use super::{Database, all, execute, failed, json, new_id, optional, to_json};
 
 const FOLDERS: &str = "
     SELECT folders.*,
@@ -118,11 +118,13 @@ impl MessageStore for Database {
         self.transaction(|transaction| {
             let envelope = &message.parsed.envelope;
             let thread = join_thread(transaction, message)?;
+            let id = new_id(transaction)?;
             let inserted = execute(
                 transaction,
-                "INSERT INTO messages (account_id, folder_id, remote_folder_id, uid, thread_id, message_id, envelope, date, preview, attachments, seen, flagged, answered)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING",
+                "INSERT INTO messages (id, account_id, folder_id, remote_folder_id, uid, thread_id, message_id, envelope, date, preview, attachments, seen, flagged, answered)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING",
                 (
+                    id,
                     message.account_id.0,
                     message.folder_id.0,
                     message.uid.map(|_| message.folder_id.0),
@@ -141,7 +143,6 @@ impl MessageStore for Database {
             if inserted == 0 {
                 return Ok(None);
             }
-            let id = transaction.last_insert_rowid();
             execute(transaction, "INSERT INTO message_sources VALUES (?, ?)", (id, message.source))?;
             let people: Vec<_> = envelope.from.iter().chain(&envelope.to).chain(&envelope.cc).map(ToString::to_string).collect();
             execute(
@@ -373,7 +374,7 @@ fn set_labels(connection: &Connection, message: i64, keywords: &[String]) -> Res
 fn thread_facts(connection: &Connection, latest: &Message) -> Result<(u32, Vec<String>)> {
     let filter = format!("thread_id = ?1 AND NOT deleted AND (folder_id = ?2 OR {NOT_DISCARDED})");
     let count = connection
-        .prepare_cached(&format!("SELECT count(DISTINCT ifnull(message_id, id)) FROM messages WHERE {filter}"))
+        .prepare_cached(&format!("SELECT count(DISTINCT iif(message_id IS NULL, id, envelope)) FROM messages WHERE {filter}"))
         .and_then(|mut statement| statement.query_row((latest.thread_id.0, latest.folder_id.0), |row| row.get(0)).optional())
         .map_err(failed)?
         .unwrap_or(1);

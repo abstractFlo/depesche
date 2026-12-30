@@ -18,7 +18,7 @@ export const folderName = (folder: Folder) => ROLE_NAMES[folder.role] ?? folder.
 
 export const displayName = (address: EmailAddress | null) => address?.name ?? address?.address ?? "Unbekannter Absender";
 
-const isAppError = (error: unknown): error is AppError => typeof error === "object" && error !== null && "kind" in error;
+export const isAppError = (error: unknown): error is AppError => typeof error === "object" && error !== null && "kind" in error;
 
 export function errorText(error: unknown): string {
   if (!isAppError(error)) return `Das hat nicht geklappt: ${String(error)}`;
@@ -45,6 +45,8 @@ export function errorText(error: unknown): string {
       return `Die lokale Datenbank meldet einen Fehler: ${error.detail}`;
     case "secrets":
       return `Windows konnte das Passwort nicht speichern oder lesen: ${error.detail}`;
+    case "internal":
+      return `In Depesche ist ein Fehler passiert. Aktualisiere, um es noch einmal zu versuchen. (${error.detail})`;
   }
 }
 

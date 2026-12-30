@@ -31,6 +31,8 @@ pub enum Error {
     Storage(String),
     #[error("the keychain failed: {0}")]
     Secrets(String),
+    #[error("the app made a mistake: {0}")]
+    Internal(String),
 }
 
 impl From<InvalidAccount> for Error {

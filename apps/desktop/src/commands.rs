@@ -174,8 +174,20 @@ async fn delete_folder(app: App<'_>, id: FolderId, destination: Option<FolderId>
 fn save_attachment(handle: AppHandle, app: App<'_>, message: MessageId, index: u32) -> Result<bool> {
     let file = app.mail.attachment(message, index)?;
     let Some(target) = handle.dialog().file().set_file_name(&file.name).blocking_save_file() else { return Ok(false) };
-    std::fs::write(local_path(target)?, file.content).map_err(|error| Error::Storage(error.to_string()))?;
+    let path = local_path(target)?;
+    std::fs::write(&path, file.content).map_err(|error| Error::Storage(error.to_string()))?;
+    if let Err(error) = mark_as_downloaded(&path) {
+        // FAT and exFAT, as on many USB sticks, cannot store the mark
+        tracing::warn!(%error, "the attachment is not marked as downloaded");
+    }
     Ok(true)
+}
+
+/// Tells Windows that a file came from the internet, so that it warns before starting it and Office opens it protected.
+fn mark_as_downloaded(path: &Path) -> std::io::Result<()> {
+    let mut mark = path.as_os_str().to_owned();
+    mark.push(":Zone.Identifier");
+    std::fs::write(mark, "[ZoneTransfer]\r\nZoneId=3\r\n")
 }
 
 // ---- writing ----

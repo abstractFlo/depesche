@@ -1,7 +1,8 @@
 # Depesche
 
 Ein E-Mail-Programm für Windows: mehrere Postfächer über IMAP, Unterhaltungen, Labels, Signaturen, hell und dunkel. Die
-Nachrichten liegen auf dem eigenen Computer, die Passwörter in der Windows-Anmeldeinformationsverwaltung.
+Nachrichten liegen verschlüsselt auf dem eigenen Computer (SQLCipher). Der Schlüssel dazu und die Passwörter liegen in der
+Windows-Anmeldeinformationsverwaltung.
 
 ## Installieren
 
