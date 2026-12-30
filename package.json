@@ -1,0 +1,37 @@
+{
+  "name": "depesche",
+  "private": true,
+  "packageManager": "pnpm@11.13.1",
+  "type": "module",
+  "scripts": {
+    "dev": "node scripts/dev-windows.mjs",
+    "dev:ui": "vite",
+    "build:ui": "tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit",
+    "installer": "node scripts/installer.mjs",
+    "types": "node scripts/types.mjs",
+    "mailserver": "node scripts/mailserver.mjs"
+  },
+  "dependencies": {
+    "@tanstack/react-query": "^5.109.0",
+    "@tauri-apps/api": "^2.13.0",
+    "@tiptap/extension-image": "^3.35.3",
+    "@tiptap/extension-placeholder": "^3.35.3",
+    "@tiptap/pm": "^3.35.3",
+    "@tiptap/react": "^3.35.3",
+    "@tiptap/starter-kit": "^3.35.3",
+    "lucide-react": "^1.96.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@tauri-apps/cli": "^2.13.1",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "identifier": "main",
+  "description": "What the setup's window may call besides its own commands",
+  "windows": ["main"],
+  "permissions": ["core:window:allow-close", "core:window:allow-minimize", "core:window:allow-show", "core:window:allow-start-dragging"]
+}

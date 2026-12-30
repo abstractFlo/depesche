@@ -1,0 +1,42 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Depesche",
+  "mainBinaryName": "Depesche",
+  "identifier": "dev.abstractflo.depesche",
+  "build": {
+    "devUrl": "http://localhost:1420",
+    "frontendDist": "../../dist",
+    "beforeBuildCommand": {
+      "script": "pnpm build:ui",
+      "cwd": "../.."
+    }
+  },
+  "app": {
+    "windows": [],
+    "security": {
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: http: https:; font-src 'self' data:; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; connect-src 'self' ipc: http://ipc.localhost"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": [
+      "nsis"
+    ],
+    "icon": [
+      "icons/icon.png",
+      "icons/icon.ico"
+    ],
+    "publisher": "abstractFlo",
+    "copyright": "abstractFlo",
+    "shortDescription": "E-Mail für Windows",
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "installerIcon": "icons/icon.ico",
+        "languages": [
+          "German"
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <title>Depesche installieren</title>
+    <link rel="stylesheet" href="setup.css" />
+    <script type="module" src="setup.js"></script>
+  </head>
+  <body>
+    <header data-tauri-drag-region>
+      <button id="minimize" aria-label="Minimieren">
+        <svg viewBox="0 0 16 16"><path d="M3 8h10" /></svg>
+      </button>
+      <button id="close" aria-label="Schließen">
+        <svg viewBox="0 0 16 16"><path d="M3.5 3.5l9 9m0-9l-9 9" /></svg>
+      </button>
+    </header>
+
+    <main data-tauri-drag-region>
+      <div role="status">
+        <h1 id="title"></h1>
+        <p id="text"></p>
+      </div>
+      <label id="option">
+        <input id="desktop-icon" type="checkbox" />
+        Symbol auf dem Desktop
+      </label>
+      <div id="actions">
+        <button id="primary"></button>
+        <button id="secondary">Schließen</button>
+      </div>
+      <small id="note"></small>
+    </main>
+
+    <!-- The D of Depesche as one strip of paper. Each part hangs on the edge where the one before it ends. -->
+    <section aria-hidden="true" data-tauri-drag-region>
+      <div id="strip">
+        <i class="stem"></i>
+        <i class="top"></i>
+        <i class="fold"></i>
+        <i class="slope"></i>
+        <i class="end"></i>
+      </div>
+    </section>
+  </body>
+</html>
