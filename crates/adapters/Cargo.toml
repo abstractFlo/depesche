@@ -8,11 +8,12 @@ publish.workspace = true
 depesche-application.workspace = true
 depesche-domain.workspace = true
 ammonia = "4"
-async-imap = { version = "0.12", default-features = false, features = ["runtime-tokio"] }
+# not released yet: 0.12.0 still needs chrono and pin-utils, which nobody maintains any more
+async-imap = { git = "https://github.com/async-email/async-imap", rev = "9c2dd0ebb605ba356400a4c1e27828e239772523", default-features = false, features = ["runtime-tokio"] }
 async-trait.workspace = true
 base64 = "0.22"
-chrono = { version = "0.4", default-features = false, features = ["clock"] }
 futures = "0.3"
+jiff = "1"
 keyring-core = "1"
 lettre = { version = "0.11", default-features = false, features = ["builder", "ring", "rustls", "rustls-platform-verifier", "smtp-transport", "tokio1-rustls"] }
 mail-parser = "1"
