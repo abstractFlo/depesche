@@ -57,6 +57,8 @@ jobs:
     needs: [checks, installer]
     runs-on: ubuntu-latest
     permissions:
+      # to download the installer from this run
+      actions: read
       contents: write
     steps:
       - run: gh run download "$GITHUB_RUN_ID" --name Depesche-Setup
