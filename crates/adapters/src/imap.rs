@@ -1,6 +1,7 @@
 use std::fmt::Debug;
 use std::time::Duration;
 
+use async_imap::error::StatusResponse;
 use async_imap::extensions::idle::IdleResponse;
 use async_imap::types::{Fetch, Flag, Name, NameAttribute};
 use async_imap::{Client, Session};
@@ -51,7 +52,7 @@ async fn sign_in(account: &AccountProfile, password: &str) -> Result<ImapSession
         }
     };
     let mut session = client.login(&server.username, password).await.map_err(|(error, _)| match error {
-        async_imap::error::Error::No(reason) | async_imap::error::Error::Bad(reason) => Error::Authentication(server_text(reason)),
+        async_imap::error::Error::No(reason) | async_imap::error::Error::Bad(reason) => Error::Authentication(server_text(&reason)),
         error => failed(error),
     })?;
     let capabilities = session.capabilities().await.map_err(failed)?;
@@ -144,7 +145,7 @@ impl MailSession for ImapSession {
                 Some(FetchedMessage {
                     uid: fetch.uid?,
                     flags: flags_of(fetch),
-                    received_at: fetch.internal_date().map_or(0, |date| date.timestamp()),
+                    received_at: fetch.internal_date().map_or(0, |date| date.timestamp().as_second()),
                     source: fetch.body()?.to_vec(),
                 })
             })
@@ -325,18 +326,15 @@ fn flags_of(fetch: &Fetch) -> Flags {
 fn failed(error: async_imap::error::Error) -> Error {
     use async_imap::error::Error as Imap;
     match error {
-        Imap::No(reason) | Imap::Bad(reason) => Error::Refused(server_text(reason)),
+        Imap::No(reason) | Imap::Bad(reason) => Error::Refused(server_text(&reason)),
         Imap::Validate(error) => Error::Refused(error.to_string()),
         error => Error::Network(error.to_string()),
     }
 }
 
-/// The server's own words: async-imap wraps them as `code: …, info: Some("…")`.
-fn server_text(reason: String) -> String {
-    match reason.split_once("info: Some(\"").and_then(|(_, text)| text.strip_suffix("\")")) {
-        Some(text) => text.to_owned(),
-        None => reason,
-    }
+/// The server's own words, if it gave any.
+fn server_text(reason: &StatusResponse) -> String {
+    reason.information().map_or_else(|| reason.to_string(), str::to_owned)
 }
 
 fn timed_out() -> Error {

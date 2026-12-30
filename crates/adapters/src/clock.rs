@@ -1,14 +1,15 @@
-use chrono::{DateTime, Local, Utc};
 use depesche_application::ports::Clock;
+use jiff::Timestamp;
+use jiff::tz::TimeZone;
 
 pub struct SystemClock;
 
 impl Clock for SystemClock {
     fn now(&self) -> i64 {
-        Utc::now().timestamp()
+        Timestamp::now().as_second()
     }
 
     fn describe(&self, timestamp: i64) -> String {
-        DateTime::from_timestamp(timestamp, 0).unwrap_or_default().with_timezone(&Local).format("%d.%m.%Y um %H:%M").to_string()
+        Timestamp::from_second(timestamp).unwrap_or_default().to_zoned_datetime(TimeZone::system()).strftime("%d.%m.%Y um %H:%M").to_string()
     }
 }
