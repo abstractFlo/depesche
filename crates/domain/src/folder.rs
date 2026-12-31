@@ -31,6 +31,8 @@ pub struct Folder {
     /// How deep it sits below other folders.
     pub depth: u32,
     pub role: FolderRole,
+    /// Whether the user does not want to see it. It is not synced then.
+    pub hidden: bool,
     pub unread: u32,
     pub total: u32,
 }
@@ -48,13 +50,46 @@ impl FolderRole {
     pub fn from_name(name: &str) -> Self {
         match name.to_lowercase().as_str() {
             "inbox" | "posteingang" => Self::Inbox,
-            "drafts" | "draft" | "entwürfe" => Self::Drafts,
-            "sent" | "sent items" | "sent messages" | "sent mail" | "gesendet" | "gesendete objekte" | "gesendete elemente" => Self::Sent,
+            "drafts" | "draft" | "entwürfe" | "entwurf" => Self::Drafts,
+            "sent"
+            | "sent items"
+            | "sent messages"
+            | "sent mail"
+            | "sent-mail"
+            | "gesendet"
+            | "gesendete objekte"
+            | "gesendete elemente"
+            | "gesendete nachrichten" => Self::Sent,
             "archive" | "archives" | "archiv" => Self::Archive,
-            "junk" | "junk e-mail" | "spam" | "spamverdacht" | "junk-e-mail" => Self::Junk,
-            "trash" | "deleted items" | "deleted messages" | "papierkorb" | "gelöscht" | "gelöschte elemente" => Self::Trash,
+            "junk" | "junk e-mail" | "junk mail" | "spam" | "spamverdacht" | "junk-e-mail" => Self::Junk,
+            "trash"
+            | "deleted"
+            | "deleted items"
+            | "deleted messages"
+            | "papierkorb"
+            | "gelöscht"
+            | "gelöschte objekte"
+            | "gelöschte elemente"
+            | "gelöschte nachrichten" => Self::Trash,
             _ => Self::Other,
         }
+    }
+
+    /// What to call the folder on a server that has none for this. `from_name` reads it back.
+    pub fn new_name(self) -> Option<&'static str> {
+        match self {
+            Self::Drafts => Some("Drafts"),
+            Self::Sent => Some("Sent"),
+            Self::Archive => Some("Archive"),
+            Self::Junk => Some("Junk"),
+            Self::Trash => Some("Trash"),
+            Self::Inbox | Self::All | Self::Other => None,
+        }
+    }
+
+    /// Whether the app works without showing it.
+    pub fn can_be_hidden(self) -> bool {
+        matches!(self, Self::Archive | Self::All | Self::Other)
     }
 
     /// Mail that is not part of a conversation any more, unless one looks into the folder itself.
@@ -77,8 +112,17 @@ mod tests {
             name: String::new(),
             depth: 0,
             role: FolderRole::Other,
+            hidden: false,
             unread: 0,
             total: 0,
+        }
+    }
+
+    /// Otherwise the app would not recognise the folder it has just created, and create it again.
+    #[test]
+    fn a_created_folder_is_recognised() {
+        for role in [FolderRole::Drafts, FolderRole::Sent, FolderRole::Archive, FolderRole::Junk, FolderRole::Trash] {
+            assert_eq!(role.new_name().map(FolderRole::from_name), Some(role));
         }
     }
 

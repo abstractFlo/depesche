@@ -193,7 +193,7 @@ impl Worker {
         self.report(SyncState::Syncing);
         self.ports.messages.save_folders(account.id, &session.folders().await?)?;
         self.ports.events.publish(Event::MailChanged);
-        for folder in self.ports.messages.folders(account.id)? {
+        for folder in self.ports.messages.folders(account.id)?.into_iter().filter(|folder| !folder.hidden) {
             self.push(session).await?;
             match self.sync_folder(session, &folder).await {
                 // a folder that was just deleted, or that this user may not open
@@ -263,6 +263,14 @@ impl Worker {
 
     /// Repeats the user's changes on the server, in the order they were made.
     async fn push(&self, session: &mut dyn MailSession) -> Result<()> {
+        for folder in self.ports.messages.due_subscriptions(self.account)? {
+            match session.set_subscribed(&folder.remote_name, !folder.hidden).await {
+                // what the app shows does not depend on it
+                Err(Error::Refused(reason)) => tracing::warn!(folder = folder.remote_name, reason, "subscription not changed"),
+                result => result?,
+            }
+            self.ports.messages.finish_subscription(folder.id, folder.hidden)?;
+        }
         for operation in self.ports.messages.pending(self.account)? {
             match self.perform(session, &operation).await {
                 // The server will not do it: the next sync brings back what it has instead.

@@ -3,6 +3,7 @@ import { type ComponentType, useEffect } from "react";
 import { IconButton } from "../../../components/controls";
 import { Stage, WindowLayout } from "../../../components/window";
 import type { Settings } from "../../../core/bindings/Settings";
+import { AccountFolders } from "../account/account-folders";
 import { AccountForm } from "../account/account-form";
 import { MAIL, type Page, type SettingsSection, useOpenPage } from "../pages";
 import { AccountsSection } from "./accounts-section";
@@ -68,6 +69,7 @@ export function SettingsPage({ page, settings }: { page: Exclude<Page, { kind: "
           <div className="max-w-195">
             <h2 className="mb-6 font-display text-[2.125rem] leading-tight font-semibold tracking-tight">{page.kind === "account" ? (page.id === null ? "Konto hinzufügen" : "Konto bearbeiten") : name}</h2>
             <div className="rounded-panel bg-panel p-6">{page.kind === "account" ? <AccountForm key={page.id} id={page.id} onDone={() => openPage(back)} /> : <Content settings={settings} />}</div>
+            {page.kind === "account" && page.id !== null && <AccountFolders id={page.id} />}
           </div>
         </div>
       </Stage>

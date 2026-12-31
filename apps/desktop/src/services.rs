@@ -22,7 +22,7 @@ use crate::events::TauriEvents;
 pub struct Services {
     pub accounts: AccountService,
     pub compose: ComposeService,
-    pub folders: FolderService,
+    pub folders: Arc<FolderService>,
     pub mail: MailService,
     pub preferences: PreferenceService,
     pub sync: Arc<SyncService>,
@@ -66,6 +66,7 @@ impl Services {
             format: format.clone(),
             events: events.clone(),
         }));
+        let folders = Arc::new(FolderService::new(database.clone(), sync.clone(), events.clone()));
         Ok(Self {
             accounts: AccountService {
                 accounts: database.clone(),
@@ -84,12 +85,20 @@ impl Services {
                 sender,
                 format: format.clone(),
                 clock: Arc::new(SystemClock),
+                folders: folders.clone(),
                 sync: sync.clone(),
                 events: events.clone(),
                 sending: Mutex::default(),
             },
-            folders: FolderService { messages: database.clone(), sync: sync.clone(), events: events.clone() },
-            mail: MailService { messages: database.clone(), preferences: database.clone(), format: format.clone(), sync: sync.clone(), events: events.clone() },
+            mail: MailService {
+                messages: database.clone(),
+                preferences: database.clone(),
+                format: format.clone(),
+                folders: folders.clone(),
+                sync: sync.clone(),
+                events: events.clone(),
+            },
+            folders,
             preferences: PreferenceService { store: database, format, sync: sync.clone(), events },
             sync,
             has_lost_data,

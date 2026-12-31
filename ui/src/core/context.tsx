@@ -16,7 +16,7 @@ export const useFrame = () => required(useContext(FrameContext), "useFrame");
 /** Which answers a change makes out of date, by the first part of their query key. */
 const STALE_AFTER: Record<Topic, string[]> = {
   "accounts-changed": ["accounts", "navigation"],
-  "mail-changed": ["navigation", "conversations", "conversation"],
+  "mail-changed": ["navigation", "folders", "conversations", "conversation"],
   "drafts-changed": ["drafts", "navigation"],
   "preferences-changed": ["settings", "labels", "signatures", "navigation", "conversations", "conversation"],
 };

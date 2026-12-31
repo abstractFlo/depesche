@@ -17,7 +17,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 
 /// One entry per version of the schema: a database is brought up to date by those it has not seen yet.
-const MIGRATIONS: &[&str] = &[include_str!("schema.sql"), include_str!("folder_delimiter.sql"), include_str!("ids.sql")];
+const MIGRATIONS: &[&str] = &[include_str!("schema.sql"), include_str!("folder_delimiter.sql"), include_str!("ids.sql"), include_str!("hidden_folders.sql")];
 
 pub use encryption::{Key, fits, is_encrypted, set_aside};
 

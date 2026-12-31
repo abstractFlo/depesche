@@ -9,6 +9,7 @@ use depesche_domain::id::{AccountId, DraftAttachmentId, DraftId, MessageId};
 use depesche_domain::message::Message;
 use serde::Deserialize;
 
+use crate::folders::FolderService;
 use crate::ports::{
     AccountStore, Change, Clock, DraftStore, Event, EventSink, File, Flags, MailSender, MessageFormat, MessageStore, NewMessage, OutgoingMessage,
     PreferenceStore, SecretStore,
@@ -37,6 +38,7 @@ pub struct ComposeService {
     pub sender: Arc<dyn MailSender>,
     pub format: Arc<dyn MessageFormat>,
     pub clock: Arc<dyn Clock>,
+    pub folders: Arc<FolderService>,
     pub sync: Arc<SyncService>,
     pub events: Arc<dyn EventSink>,
     /// The drafts on their way to a server.
@@ -144,7 +146,7 @@ impl ComposeService {
         if let Err(error) = self.drafts.delete_draft(id) {
             tracing::error!(%error, "a sent draft stayed");
         }
-        if let Err(error) = self.file_sent(&draft, &source) {
+        if let Err(error) = self.file_sent(&draft, &source).await {
             tracing::warn!(%error, "the sent message was not filed");
         }
         self.events.publish(Event::DraftsChanged);
@@ -154,16 +156,15 @@ impl ComposeService {
     }
 
     /// Puts a copy into the sent folder. Where the provider does so itself, the upload finds that one and adds no second.
-    fn file_sent(&self, draft: &Draft, source: &[u8]) -> Result<()> {
+    async fn file_sent(&self, draft: &Draft, source: &[u8]) -> Result<()> {
         if let Some(original) = draft.origin.answers {
             self.messages.apply(&[original], &Change::Answered)?;
         }
         let account_id = draft.content.account_id;
-        let sent = self.messages.folders(account_id)?.into_iter().find(|folder| folder.role == FolderRole::Sent);
-        let folder = sent.ok_or_else(|| Error::NotFound("the sent folder".to_owned()))?;
+        let folder_id = self.folders.for_role(account_id, FolderRole::Sent).await?;
         let parsed = self.format.parse(source, self.clock.now());
         let flags = Flags { seen: true, ..Flags::default() };
-        let message = NewMessage { account_id, folder_id: folder.id, uid: None, flags: &flags, parsed: &parsed, source };
+        let message = NewMessage { account_id, folder_id, uid: None, flags: &flags, parsed: &parsed, source };
         if let Some(id) = self.messages.insert_message(&message)? {
             self.messages.apply(&[id], &Change::Upload)?;
         }

@@ -10,6 +10,7 @@ import type { Draft } from "./bindings/Draft";
 import type { DraftAttachmentId } from "./bindings/DraftAttachmentId";
 import type { DraftContent } from "./bindings/DraftContent";
 import type { DraftId } from "./bindings/DraftId";
+import type { FolderChoice } from "./bindings/FolderChoice";
 import type { FolderId } from "./bindings/FolderId";
 import type { FolderRemoval } from "./bindings/FolderRemoval";
 import type { FolderRole } from "./bindings/FolderRole";
@@ -50,6 +51,10 @@ export interface MailClient {
   moveToRole(ids: MessageId[], role: FolderRole): Promise<void>;
   /** Moves to the trash, or removes for good what is there already. */
   deleteMessages(ids: MessageId[]): Promise<void>;
+  /** All folders of an account, those the user has hidden too. */
+  folderChoices(account: AccountId): Promise<FolderChoice[]>;
+  /** Showing brings the folders around it along, hiding takes its subfolders along. */
+  showFolder(id: FolderId, shown: boolean): Promise<void>;
   /** What would go with the folder. */
   folderRemoval(id: FolderId): Promise<FolderRemoval>;
   /** Deletes a folder with its subfolders and moves their mail. Without a destination they must be empty. */

@@ -15,4 +15,8 @@ delimiter: string | null, name: string,
 /**
  * How deep it sits below other folders.
  */
-depth: number, role: FolderRole, unread: number, total: number, };
+depth: number, role: FolderRole, 
+/**
+ * Whether the user does not want to see it. It is not synced then.
+ */
+hidden: boolean, unread: number, total: number, };

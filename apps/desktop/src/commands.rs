@@ -4,7 +4,7 @@ use std::path::Path;
 
 use depesche_application::compose::ComposeRequest;
 use depesche_application::ports::File;
-use depesche_application::view::{AccountStatus, ConversationQuery, ConversationSummary, FolderRemoval, MessageBody, Navigation};
+use depesche_application::view::{AccountStatus, ConversationQuery, ConversationSummary, FolderChoice, FolderRemoval, MessageBody, Navigation};
 use depesche_application::{Error, Result};
 use depesche_domain::account::{Account, AccountProfile};
 use depesche_domain::draft::{Draft, DraftContent};
@@ -44,6 +44,8 @@ pub fn all() -> impl Fn(Invoke<Wry>) -> bool + Send + Sync + 'static {
         move_to_folder,
         move_to_role,
         delete_messages,
+        folder_choices,
+        show_folder,
         folder_removal,
         delete_folder,
         save_attachment,
@@ -149,14 +151,24 @@ fn move_to_folder(app: App<'_>, ids: Vec<MessageId>, folder: FolderId) -> Result
     app.mail.move_to(&ids, folder)
 }
 
-#[tauri::command(async)]
-fn move_to_role(app: App<'_>, ids: Vec<MessageId>, role: FolderRole) -> Result<()> {
-    app.mail.move_to_role(&ids, role)
+#[tauri::command]
+async fn move_to_role(app: App<'_>, ids: Vec<MessageId>, role: FolderRole) -> Result<()> {
+    app.mail.move_to_role(&ids, role).await
+}
+
+#[tauri::command]
+async fn delete_messages(app: App<'_>, ids: Vec<MessageId>) -> Result<()> {
+    app.mail.delete(&ids).await
 }
 
 #[tauri::command(async)]
-fn delete_messages(app: App<'_>, ids: Vec<MessageId>) -> Result<()> {
-    app.mail.delete(&ids)
+fn folder_choices(app: App<'_>, account: AccountId) -> Result<Vec<FolderChoice>> {
+    app.folders.choices(account)
+}
+
+#[tauri::command(async)]
+fn show_folder(app: App<'_>, id: FolderId, shown: bool) -> Result<()> {
+    app.folders.show(id, shown)
 }
 
 #[tauri::command(async)]

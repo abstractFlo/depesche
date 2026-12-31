@@ -82,8 +82,14 @@ pub trait MessageStore: Send + Sync {
     fn navigation(&self) -> Result<Navigation>;
     fn folders(&self, account: AccountId) -> Result<Vec<Folder>>;
     fn folder(&self, id: FolderId) -> Result<Folder>;
-    /// Makes the account's folders those of the server.
+    /// Makes the account's folders those of the server. Those the user has hidden stay hidden, unless the app needs them now.
     fn save_folders(&self, account: AccountId, folders: &[RemoteFolder]) -> Result<()>;
+    /// Shows or hides folders and queues their subscription for the server, both or neither.
+    fn set_hidden(&self, folders: &[FolderId], hidden: bool) -> Result<()>;
+    /// The folders whose subscription the server still has to change.
+    fn due_subscriptions(&self, account: AccountId) -> Result<Vec<Folder>>;
+    /// Notes what the server was told. It stays due when the user has changed it again meanwhile.
+    fn finish_subscription(&self, folder: FolderId, hidden: bool) -> Result<()>;
     /// Notes the folder's UIDVALIDITY and forgets its messages when it changed. True when the folder was synced before.
     fn open_folder(&self, folder: FolderId, uid_validity: u32) -> Result<bool>;
 
@@ -198,6 +204,9 @@ pub trait MailServer: Send + Sync {
 pub trait MailSession: Send {
     async fn folders(&mut self) -> Result<Vec<RemoteFolder>>;
     async fn open(&mut self, folder: &str) -> Result<OpenedFolder>;
+    async fn create_folder(&mut self, folder: &str) -> Result<()>;
+    /// Says whether other mail programs should show the folder.
+    async fn set_subscribed(&mut self, folder: &str, on: bool) -> Result<()>;
     async fn delete_folder(&mut self, folder: &str) -> Result<()>;
     async fn uids(&mut self) -> Result<Vec<u32>>;
     /// The Message-IDs of those messages that have one.

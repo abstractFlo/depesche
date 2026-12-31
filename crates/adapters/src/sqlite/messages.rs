@@ -19,8 +19,8 @@ const MESSAGES: &str = "
     SELECT messages.*, (SELECT group_concat(label_id) FROM message_labels WHERE message_id = messages.id) AS label_ids
     FROM messages";
 
-/// Messages in a folder that shows them on purpose, for lists that span folders.
-const NOT_DISCARDED: &str = "messages.folder_id NOT IN (SELECT id FROM folders WHERE role IN ('\"junk\"', '\"trash\"'))";
+/// For lists that span folders: messages neither discarded nor in a folder the user has hidden.
+const IN_SIGHT: &str = "messages.folder_id NOT IN (SELECT id FROM folders WHERE hidden OR role IN ('\"junk\"', '\"trash\"'))";
 
 fn read_folder(row: &Row<'_>) -> rusqlite::Result<Folder> {
     Ok(Folder {
@@ -31,6 +31,7 @@ fn read_folder(row: &Row<'_>) -> rusqlite::Result<Folder> {
         name: row.get("name")?,
         depth: row.get("depth")?,
         role: json(row, "role")?,
+        hidden: row.get("hidden")?,
         unread: row.get("unread")?,
         total: row.get("total")?,
     })
@@ -58,14 +59,14 @@ impl MessageStore for Database {
         let connection = self.connection();
         let count = |sql: &str| connection.prepare_cached(sql).and_then(|mut statement| statement.query_row([], |row| row.get(0))).map_err(failed);
         Ok(Navigation {
-            folders: all(&connection, &format!("{FOLDERS} ORDER BY account_id, position"), [], read_folder)?,
+            folders: all(&connection, &format!("{FOLDERS} WHERE NOT hidden ORDER BY account_id, position"), [], read_folder)?,
             inbox_unread: count("SELECT count(*) FROM messages JOIN folders ON folders.id = folder_id WHERE role = '\"inbox\"' AND NOT deleted AND NOT seen")?,
-            flagged: count(&format!("SELECT count(*) FROM messages WHERE flagged AND NOT deleted AND {NOT_DISCARDED}"))?,
+            flagged: count(&format!("SELECT count(*) FROM messages WHERE flagged AND NOT deleted AND {IN_SIGHT}"))?,
             label_unread: all(
                 &connection,
                 &format!(
                     "SELECT label_id, count(*) FROM message_labels JOIN messages ON messages.id = message_labels.message_id
-                     WHERE NOT seen AND NOT deleted AND {NOT_DISCARDED} GROUP BY label_id"
+                     WHERE NOT seen AND NOT deleted AND {IN_SIGHT} GROUP BY label_id"
                 ),
                 [],
                 |row| Ok((LabelId(row.get(0)?), row.get(1)?)),
@@ -89,13 +90,26 @@ impl MessageStore for Database {
             for (position, folder) in (0_i64..).zip(folders) {
                 execute(
                     transaction,
-                    "INSERT INTO folders (account_id, remote_name, delimiter, name, depth, role, position) VALUES (?, ?, ?, ?, ?, ?, ?)
-                     ON CONFLICT DO UPDATE SET delimiter = excluded.delimiter, name = excluded.name, depth = excluded.depth, role = excluded.role, position = excluded.position",
-                    (account.0, &folder.remote_name, &folder.delimiter, &folder.name, folder.depth, to_json(&folder.role)?, position),
+                    "INSERT INTO folders (account_id, remote_name, delimiter, name, depth, role, position) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+                     ON CONFLICT DO UPDATE SET delimiter = excluded.delimiter, name = excluded.name, depth = excluded.depth, role = excluded.role, position = excluded.position,
+                         hidden = hidden AND ?8",
+                    (account.0, &folder.remote_name, &folder.delimiter, &folder.name, folder.depth, to_json(&folder.role)?, position, folder.role.can_be_hidden()),
                 )?;
             }
             Ok(())
         })
+    }
+
+    fn set_hidden(&self, folders: &[FolderId], hidden: bool) -> Result<()> {
+        self.execute("UPDATE folders SET hidden = ?, subscription_due = 1 WHERE id IN (SELECT value FROM json_each(?))", (hidden, to_json(&folders)?)).map(drop)
+    }
+
+    fn due_subscriptions(&self, account: AccountId) -> Result<Vec<Folder>> {
+        self.all(&format!("{FOLDERS} WHERE account_id = ? AND subscription_due ORDER BY position"), [account.0], read_folder)
+    }
+
+    fn finish_subscription(&self, folder: FolderId, hidden: bool) -> Result<()> {
+        self.execute("UPDATE folders SET subscription_due = 0 WHERE id = ? AND hidden = ?", (folder.0, hidden)).map(drop)
     }
 
     fn open_folder(&self, folder: FolderId, uid_validity: u32) -> Result<bool> {
@@ -190,13 +204,13 @@ impl MessageStore for Database {
         let mut values: Vec<Value> = Vec::new();
         match query.view {
             MailView::Inbox => conditions.push("messages.folder_id IN (SELECT id FROM folders WHERE role = '\"inbox\"')".to_owned()),
-            MailView::Flagged => conditions.push(format!("messages.flagged AND {NOT_DISCARDED}")),
+            MailView::Flagged => conditions.push(format!("messages.flagged AND {IN_SIGHT}")),
             MailView::Folder(id) => {
                 conditions.push("messages.folder_id = ?".to_owned());
                 values.push(id.0.into());
             }
             MailView::Label(id) => {
-                conditions.push(format!("messages.id IN (SELECT message_id FROM message_labels WHERE label_id = ?) AND {NOT_DISCARDED}"));
+                conditions.push(format!("messages.id IN (SELECT message_id FROM message_labels WHERE label_id = ?) AND {IN_SIGHT}"));
                 values.push(id.0.into());
             }
         }
@@ -372,7 +386,7 @@ fn set_labels(connection: &Connection, message: i64, keywords: &[String]) -> Res
 
 /// How many messages a conversation has and who wrote them, oldest first.
 fn thread_facts(connection: &Connection, latest: &Message) -> Result<(u32, Vec<String>)> {
-    let filter = format!("thread_id = ?1 AND NOT deleted AND (folder_id = ?2 OR {NOT_DISCARDED})");
+    let filter = format!("thread_id = ?1 AND NOT deleted AND (folder_id = ?2 OR {IN_SIGHT})");
     let count = connection
         .prepare_cached(&format!("SELECT count(DISTINCT iif(message_id IS NULL, id, envelope)) FROM messages WHERE {filter}"))
         .and_then(|mut statement| statement.query_row((latest.thread_id.0, latest.folder_id.0), |row| row.get(0)).optional())

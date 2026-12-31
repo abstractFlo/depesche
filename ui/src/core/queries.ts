@@ -16,6 +16,11 @@ export function useNavigation() {
   return useQuery({ queryKey: ["navigation"], queryFn: () => client.navigation() });
 }
 
+export function useFolderChoices(account: AccountId) {
+  const client = useClient();
+  return useQuery({ queryKey: ["folders", account], queryFn: () => client.folderChoices(account) });
+}
+
 export function useConversations(query: ConversationQuery) {
   const client = useClient();
   return useQuery({ queryKey: ["conversations", query], queryFn: () => client.conversations(query), placeholderData: keepPreviousData });

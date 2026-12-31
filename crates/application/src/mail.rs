@@ -7,6 +7,7 @@ use depesche_domain::folder::FolderRole;
 use depesche_domain::id::{AccountId, FolderId, LabelId, MessageId};
 use depesche_domain::message::Message;
 
+use crate::folders::FolderService;
 use crate::ports::{Change, Event, EventSink, File, MessageFormat, MessageStore, PreferenceStore};
 use crate::sync::SyncService;
 use crate::view::{ConversationQuery, ConversationSummary, MessageBody, Navigation};
@@ -17,6 +18,7 @@ pub struct MailService {
     pub messages: Arc<dyn MessageStore>,
     pub preferences: Arc<dyn PreferenceStore>,
     pub format: Arc<dyn MessageFormat>,
+    pub folders: Arc<FolderService>,
     pub sync: Arc<SyncService>,
     pub events: Arc<dyn EventSink>,
 }
@@ -30,16 +32,21 @@ impl MailService {
         self.messages.conversations(query, self.preferences.settings()?.group_conversations)
     }
 
-    /// The conversation around a message, oldest first. Discarded messages stay out unless it is one itself.
+    /// The conversation around a message, oldest first. Discarded messages and those in hidden folders stay out unless it is one itself.
     pub fn conversation(&self, id: MessageId) -> Result<Vec<Message>> {
         let anchor = self.messages.message(id)?;
         if !self.preferences.settings()?.group_conversations {
             return Ok(vec![anchor]);
         }
-        let discarded: Vec<FolderId> =
-            self.messages.folders(anchor.account_id)?.into_iter().filter(|folder| folder.role.is_discarded()).map(|folder| folder.id).collect();
+        let out_of_sight: Vec<FolderId> = self
+            .messages
+            .folders(anchor.account_id)?
+            .into_iter()
+            .filter(|folder| folder.hidden || folder.role.is_discarded())
+            .map(|folder| folder.id)
+            .collect();
         let mut messages = self.messages.thread(anchor.thread_id)?;
-        messages.retain(|message| message.folder_id == anchor.folder_id || !discarded.contains(&message.folder_id));
+        messages.retain(|message| message.folder_id == anchor.folder_id || !out_of_sight.contains(&message.folder_id));
         // of several copies, the one in the folder at hand is the one to act on
         messages.sort_by_key(|message| message.folder_id != anchor.folder_id);
         let hashes = RandomState::new();
@@ -83,18 +90,18 @@ impl MailService {
     }
 
     /// Moves messages to the folder their account has for this, such as its archive.
-    pub fn move_to_role(&self, messages: &[MessageId], role: FolderRole) -> Result<()> {
+    pub async fn move_to_role(&self, messages: &[MessageId], role: FolderRole) -> Result<()> {
         for (account, messages) in self.by_account(messages)? {
-            let folder = self.folder_for(account, role)?.ok_or_else(|| Error::NotFound(format!("the {role:?} folder")))?;
+            let folder = self.folders.for_role(account, role).await?;
             self.change(&messages, &Change::MoveTo(folder))?;
         }
         Ok(())
     }
 
     /// Moves messages to the trash, and removes those for good that are in it already.
-    pub fn delete(&self, messages: &[MessageId]) -> Result<()> {
+    pub async fn delete(&self, messages: &[MessageId]) -> Result<()> {
         for (account, messages) in self.by_account(messages)? {
-            let trash = self.folder_for(account, FolderRole::Trash)?.ok_or_else(|| Error::NotFound("the trash folder".to_owned()))?;
+            let trash = self.folders.for_role(account, FolderRole::Trash).await?;
             let mut discarded = Vec::new();
             let mut kept = Vec::new();
             for id in messages {
@@ -122,10 +129,6 @@ impl MailService {
             accounts.entry(self.messages.message(*id)?.account_id).or_default().push(*id);
         }
         Ok(accounts)
-    }
-
-    fn folder_for(&self, account: AccountId, role: FolderRole) -> Result<Option<FolderId>> {
-        Ok(self.messages.folders(account)?.into_iter().find(|folder| folder.role == role).map(|folder| folder.id))
     }
 }
 

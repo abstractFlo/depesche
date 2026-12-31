@@ -183,3 +183,26 @@ fn every_list_can_be_read() {
         }
     }
 }
+
+#[test]
+fn a_hidden_folder_stays_hidden_until_the_app_needs_it() {
+    let Mailbox { database, account, .. } = mailbox();
+    let folder = |name: &str, role| RemoteFolder { remote_name: name.into(), delimiter: None, name: name.into(), depth: 0, role };
+    let sync = |role| database.save_folders(account, &[folder("INBOX", FolderRole::Inbox), folder("INBOX.Trash", role)]).unwrap();
+    let shown = || database.navigation().unwrap().folders.len();
+    sync(FolderRole::Other);
+    let id = database.folders(account).unwrap()[1].id;
+
+    database.set_hidden(&[id], true).unwrap();
+    sync(FolderRole::Other);
+    assert_eq!(shown(), 1);
+
+    // shown again while the server was being told to hide it: it still has to hear about that
+    database.set_hidden(&[id], false).unwrap();
+    database.finish_subscription(id, true).unwrap();
+    assert_eq!(database.due_subscriptions(account).unwrap().len(), 1);
+
+    database.set_hidden(&[id], true).unwrap();
+    sync(FolderRole::Trash);
+    assert_eq!(shown(), 2);
+}

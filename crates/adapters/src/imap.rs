@@ -101,11 +101,11 @@ impl MailSession for ImapSession {
         let session = self.session()?;
         let names: Vec<Name> = run(async { session.list(Some(""), Some("*")).await?.try_collect().await }).await?;
         let mut folders: Vec<_> = names.iter().filter(|name| !name.attributes().contains(&NameAttribute::NoSelect)).map(describe).collect();
-        // a role belongs to one folder: what the server says beats what the name suggests
+        // a role belongs to one folder: the one with the best reason for it
         let mut taken = Vec::new();
-        for by_server in [true, false] {
-            for (folder, from_server) in &mut folders {
-                if *from_server == by_server && folder.role != FolderRole::Other {
+        for best in [Reason::Server, Reason::Name, Reason::PrefixedName] {
+            for (folder, reason) in &mut folders {
+                if *reason == best && folder.role != FolderRole::Other {
                     if taken.contains(&folder.role) { folder.role = FolderRole::Other } else { taken.push(folder.role) }
                 }
             }
@@ -119,6 +119,21 @@ impl MailSession for ImapSession {
         let session = self.session()?;
         let mailbox = run(session.select(folder)).await?;
         Ok(OpenedFolder { uid_validity: mailbox.uid_validity.unwrap_or_default(), accepts_keywords: mailbox.permanent_flags.contains(&Flag::MayCreate) })
+    }
+
+    async fn create_folder(&mut self, folder: &str) -> Result<()> {
+        let session = self.session()?;
+        run(session.create(folder)).await?;
+        // other programs show only folders that are subscribed to; this one shows it either way
+        match self.set_subscribed(folder, true).await {
+            Err(Error::Refused(_)) => Ok(()),
+            result => result,
+        }
+    }
+
+    async fn set_subscribed(&mut self, folder: &str, on: bool) -> Result<()> {
+        let session = self.session()?;
+        if on { run(session.subscribe(folder)).await } else { run(session.unsubscribe(folder)).await }
     }
 
     async fn delete_folder(&mut self, folder: &str) -> Result<()> {
@@ -290,8 +305,18 @@ fn uid_set(uids: &[u32]) -> String {
     uids.iter().map(ToString::to_string).collect::<Vec<_>>().join(",")
 }
 
-/// What to show for a folder, and whether its role comes from the server.
-fn describe(name: &Name) -> (RemoteFolder, bool) {
+/// Why a folder is taken for the trash, the archive and so on.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Reason {
+    /// The server says so.
+    Server,
+    Name,
+    /// Its name without an "INBOX." that is only part of the name.
+    PrefixedName,
+}
+
+/// What to show for a folder, and what its role comes from.
+fn describe(name: &Name) -> (RemoteFolder, Reason) {
     let remote_name = name.name().to_owned();
     let readable = decode_name(&remote_name).unwrap_or_else(|| remote_name.clone());
     let mut path: Vec<&str> = match name.delimiter() {
@@ -301,6 +326,11 @@ fn describe(name: &Name) -> (RemoteFolder, bool) {
     // some servers put every folder below the inbox, which says nothing to the user
     if path.len() > 1 && path[0].eq_ignore_ascii_case("INBOX") {
         path.remove(0);
+    }
+    // other programs write "INBOX.Trash" even where the dot separates nothing, as at goneo
+    let unprefixed = if path.len() == 1 { without_inbox(path[0]) } else { None };
+    if let Some(rest) = unprefixed {
+        path[0] = rest;
     }
     let depth = u32::try_from(path.len() - 1).unwrap_or_default();
     let own_name = path.last().copied().unwrap_or_default().to_owned();
@@ -324,7 +354,17 @@ fn describe(name: &Name) -> (RemoteFolder, bool) {
         })
     };
     let delimiter = name.delimiter().filter(|delimiter| !delimiter.is_empty()).map(str::to_owned);
-    (RemoteFolder { remote_name, delimiter, name: own_name, depth, role }, special.is_some() || role == FolderRole::Inbox)
+    let reason = match unprefixed {
+        _ if special.is_some() || role == FolderRole::Inbox => Reason::Server,
+        Some(_) => Reason::PrefixedName,
+        None => Reason::Name,
+    };
+    (RemoteFolder { remote_name, delimiter, name: own_name, depth, role }, reason)
+}
+
+fn without_inbox(name: &str) -> Option<&str> {
+    let (inbox, rest) = name.split_at_checked("INBOX.".len())?;
+    (inbox.eq_ignore_ascii_case("INBOX.") && !rest.is_empty()).then_some(rest)
 }
 
 /// Reads modified UTF-7 (RFC 3501, 5.1.3). `None` for a name that is none: servers and other clients get it wrong.
@@ -395,6 +435,14 @@ fn timed_out() -> Error {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_inbox_prefix_is_not_part_of_the_name() {
+        assert_eq!(without_inbox("INBOX.Trash"), Some("Trash"));
+        for whole in ["INBOX", "INBOX.", "Inboxen", "Entwürfe"] {
+            assert_eq!(without_inbox(whole), None, "{whole}");
+        }
+    }
 
     #[test]
     fn folder_names_are_read_or_left_as_they_are() {

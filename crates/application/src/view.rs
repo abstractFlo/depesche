@@ -56,6 +56,15 @@ pub struct Navigation {
     pub drafts: u32,
 }
 
+/// A folder in the list where the user picks those to see.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
+#[serde(rename_all = "camelCase")]
+pub struct FolderChoice {
+    pub folder: Folder,
+    pub can_be_hidden: bool,
+}
+
 /// What goes when a folder is deleted.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
