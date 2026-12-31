@@ -3,7 +3,7 @@
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 /* Lists lie on the canvas; what is open lies on the stage, its messages on cards. Everything is neutral: only people's
-   initials, stars, labels and the fold of the logo have a colour. */
+   initials, stars, labels, the dot of an unread message and the fold of the logo have a colour. */
 :root {
   color-scheme: light;
   --canvas: oklch(0.985 0.002 260);
@@ -21,8 +21,8 @@
   --danger: oklch(0.5 0.13 25);
   --star: oklch(0.68 0.12 75);
   --fold: oklch(0.8 0.13 85);
+  --unread: oklch(0.55 0.19 258);
   --initials: 0.915 0.012;
-  --initials-new: 0.58 0.05;
   --shadow: 0 22px 44px -26px oklch(0.2 0.02 260 / 0.4);
 }
 [data-theme="dark"] {
@@ -41,8 +41,8 @@
   --accent-ink: oklch(0.25 0.008 260);
   --danger: oklch(0.78 0.1 24);
   --star: oklch(0.8 0.11 82);
+  --unread: oklch(0.72 0.15 252);
   --initials: 0.37 0.012;
-  --initials-new: 0.54 0.05;
   --shadow: 0 22px 44px -26px oklch(0.1 0.01 260 / 0.6);
 }
 
@@ -61,6 +61,7 @@
   --color-accent-ink: var(--accent-ink);
   --color-danger: var(--danger);
   --color-star: var(--star);
+  --color-unread: var(--unread);
   --shadow-panel: var(--shadow);
   --radius-stage: 30px;
   --radius-panel: 22px;

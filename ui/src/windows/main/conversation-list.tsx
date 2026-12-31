@@ -52,22 +52,26 @@ function Row({ row, account, labels, showRecipients, compact, selected, isHead, 
       }}
       onClick={onClick}
       onContextMenu={onMenu}
-      className={`group relative focus-visible:outline-none flex scroll-my-10 gap-3.5 pl-3 ${compact ? "items-center py-2" : "py-3"} ${selected ? "joins-stage z-1 rounded-l-panel pr-8" : "mr-3.5 rounded-panel pr-4.5 transition-colors duration-150 hover:bg-hover data-menu-open:bg-selected"}`}
+      className={`group relative focus-visible:outline-none flex scroll-my-10 gap-3.5 pl-5 ${compact ? "items-center py-2" : "py-3"} ${selected ? "joins-stage z-1 rounded-l-panel pr-8" : "mr-3.5 rounded-panel pr-4.5 transition-colors duration-150 hover:bg-hover data-menu-open:bg-selected"}`}
     >
-      <Avatar person={(showRecipients ? latest.envelope.to[0] : latest.envelope.from) ?? null} look={selected ? "open" : row.unread ? "unread" : "quiet"} size={compact ? 36 : 50} />
+      {/* as high as the avatar, which centres the dot on it */}
+      <div className="relative h-fit shrink-0">
+        {row.unread && <span aria-hidden className="absolute top-1/2 right-full mr-1.25 size-2.5 -translate-y-1/2 rounded-full bg-unread" />}
+        <Avatar person={(showRecipients ? latest.envelope.to[0] : latest.envelope.from) ?? null} look={selected ? "open" : "quiet"} size={compact ? 36 : 50} />
+      </div>
       <div className="min-w-0 flex-1">
         <div className="flex items-baseline gap-2">
           {row.unread && <span className="sr-only">Ungelesen:</span>}
-          <span className={`min-w-0 truncate ${row.unread ? "font-bold" : "font-medium"}`}>{people}</span>
+          <span className={`min-w-0 truncate ${row.unread ? "font-bold" : ""}`}>{people}</span>
           {row.messageCount > 1 && <span className="shrink-0 text-xs text-ink-2 tabular-nums">{row.messageCount}</span>}
           {account && <AccountMark account={account} size={18} className="ml-auto self-center" />}
-          <time data-tip={longDate(latest.envelope.date)} className={`${account ? "" : "ml-auto"} shrink-0 text-xs text-ink-2 tabular-nums`}>
+          <time data-tip={longDate(latest.envelope.date)} className={`${account ? "" : "ml-auto"} shrink-0 text-xs tabular-nums ${row.unread ? "font-semibold" : "text-ink-2"}`}>
             {shortDate(latest.envelope.date)}
           </time>
         </div>
         <div className="flex items-center gap-1.5">
           {latest.answered && <Reply size={14} className="shrink-0 text-ink-2" data-tip="Beantwortet" aria-label="beantwortet" />}
-          <span className={`min-w-0 flex-1 truncate ${row.unread ? "font-bold" : ""}`}>{latest.envelope.subject || "(kein Betreff)"}</span>
+          <span className={`min-w-0 flex-1 truncate ${row.unread ? "font-bold" : "text-ink-2"}`}>{latest.envelope.subject || "(kein Betreff)"}</span>
           {row.hasAttachments && <Paperclip size={14} className="shrink-0 text-ink-2" data-tip="Mit Anhang" aria-label="mit Anhang" />}
           <button
             type="button"
@@ -139,7 +143,7 @@ export function ConversationList({ title, scope, composeFrom, tabs, rows, shown,
   let lastPeriod = "";
 
   return (
-    <section aria-label="Nachrichten" className="flex w-98 shrink-0 flex-col max-[1340px]:w-88 max-[1000px]:w-82">
+    <section aria-label="Nachrichten" className="ml-2 flex w-98 shrink-0 flex-col max-[1340px]:w-88 max-[1000px]:w-82">
       <ListHeader title={title} scope={scope} composeFrom={composeFrom} tabs={tabs}>
         <IconButton icon={ListFilter} label={unreadOnly ? "Alle anzeigen" : "Nur ungelesene anzeigen"} active={unreadOnly} onClick={() => onUnreadOnly(!unreadOnly)} />
       </ListHeader>
@@ -170,7 +174,7 @@ export function ConversationList({ title, scope, composeFrom, tabs, rows, shown,
           aria-label={title}
           aria-multiselectable
           tabIndex={0}
-          className="min-h-0 flex-1 overflow-y-auto pt-5 pb-6 -mt-3 [scrollbar-width:none] focus-visible:outline-none"
+          className="min-h-0 flex-1 overflow-y-auto pt-5 pb-6 -mt-3 -ml-2 [scrollbar-width:none] focus-visible:outline-none"
           onScroll={({ currentTarget: { scrollTop, clientHeight, scrollHeight } }) => {
             if (scrollTop + clientHeight > scrollHeight - 400) onEnd();
           }}
@@ -182,7 +186,7 @@ export function ConversationList({ title, scope, composeFrom, tabs, rows, shown,
             lastPeriod = rowPeriod;
             return (
               <div key={rowKey(row, settings.groupConversations)} role="presentation">
-                {heading && <h3 className="sticky -top-5 z-2 bg-canvas px-3.5 pt-3 pb-2 text-sm text-ink-2">{rowPeriod}</h3>}
+                {heading && <h3 className="sticky -top-5 z-2 bg-canvas pr-3.5 pl-5.5 pt-3 pb-2 text-sm text-ink-2">{rowPeriod}</h3>}
                 <Row
                   row={row}
                   account={mixesAccounts ? accounts.find(({ id }) => id === row.latest.accountId) : undefined}

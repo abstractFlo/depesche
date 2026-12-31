@@ -16,14 +16,12 @@ function initials(name: string): string {
   return letters.map((word) => [...(word ?? "")][0]?.toUpperCase()).join("");
 }
 
-type AvatarLook = "quiet" | "unread" | "open";
+type AvatarLook = "quiet" | "open";
 
 function colors(look: AvatarLook, hue: number): { background: string; color: string } {
   switch (look) {
     case "quiet":
       return { background: `oklch(var(--initials) ${hue})`, color: "var(--ink-2)" };
-    case "unread":
-      return { background: `oklch(var(--initials-new) ${hue})`, color: "white" };
     case "open":
       return { background: "var(--accent)", color: "var(--accent-ink)" };
   }

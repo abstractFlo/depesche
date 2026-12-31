@@ -19,7 +19,7 @@ export function DraftList({ tabs }: { tabs: Tabs | null }) {
   };
   return (
     <>
-      <section aria-label="Entwürfe" className="flex w-98 shrink-0 flex-col max-[1340px]:w-88 max-[1000px]:w-82">
+      <section aria-label="Entwürfe" className="ml-2 flex w-98 shrink-0 flex-col max-[1340px]:w-88 max-[1000px]:w-82">
         <ListHeader title="Entwürfe" scope="Auf diesem Computer" composeFrom={null} tabs={tabs} />
         <ul className="min-h-0 flex-1 overflow-y-auto pt-2 pr-3.5 pb-6">
           {drafts?.map(({ id, content, attachments, updatedAt }) => (
