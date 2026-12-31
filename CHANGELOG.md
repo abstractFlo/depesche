@@ -2,6 +2,12 @@
 
 Was sich für dich in Depesche ändert, die neueste Version zuerst. Den Abschnitt einer Version zeigt auch ihre Seite unter „Releases“.
 
+## 0.4.1 – 2026-12-31
+
+### Verbessert
+
+- Ungelesene Nachrichten fallen in der Liste sofort auf: Sie haben einen blauen Punkt, dazu Name, Betreff und Datum in kräftiger Schrift. Gelesene treten zurück. Der Punkt bleibt auch in der ausgewählten Zeile und in der kompakten Ansicht.
+
 ## 0.4.0 – 2026-12-31
 
 ### Neu
