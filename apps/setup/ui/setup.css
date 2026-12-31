@@ -10,6 +10,7 @@
   --accent: light-dark(oklch(0.27 0.01 260), oklch(0.92 0.004 260));
   --accent-hover: light-dark(oklch(0.36 0.012 260), oklch(0.99 0.002 260));
   --accent-ink: light-dark(oklch(0.97 0.004 260), oklch(0.25 0.008 260));
+  --danger: light-dark(oklch(0.5 0.13 25), oklch(0.78 0.1 24));
   --fold: oklch(0.8 0.13 85);
   --shade: light-dark(oklch(0.2 0.02 260 / 0.28), oklch(0.1 0.01 260 / 0.55));
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
@@ -66,6 +67,8 @@ svg {
 main {
   display: flex;
   flex-direction: column;
+  /* a long folder is cut, it does not widen the column */
+  min-width: 0;
   padding: 72px 32px 20px 28px;
 }
 h1 {
@@ -79,12 +82,57 @@ p {
   text-wrap: pretty;
   overflow-wrap: anywhere;
 }
+#folder {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 22px;
+  padding: 4px 4px 8px 14px;
+  border-radius: 14px;
+  background: var(--stage);
+  font-size: 13px;
+  line-height: 1.4;
+}
+#folder > span:first-child {
+  color: var(--ink-2);
+}
+#path {
+  display: flex;
+  width: 100%;
+  padding-right: 10px;
+  white-space: nowrap;
+}
+#path span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* only the head gives way, unless the last part alone is too long */
+#path-tail {
+  flex-shrink: 0;
+  max-width: calc(100% - 3em);
+}
+#change {
+  height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+  transition: background 0.15s;
+}
+#change:hover {
+  background: var(--hover);
+}
 label {
   display: flex;
   align-items: center;
   gap: 10px;
   width: fit-content;
-  margin-top: 26px;
+  margin-top: 18px;
 }
 input {
   appearance: none;
@@ -143,6 +191,9 @@ small {
   margin-top: auto;
   color: var(--ink-2);
   font-size: 13px;
+}
+small.problem {
+  color: var(--danger);
 }
 [hidden] {
   display: none !important;

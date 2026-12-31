@@ -3,6 +3,7 @@
 //! app. A copy of this program stays beside the app, for removing it.
 #![windows_subsystem = "windows"]
 
+mod folder;
 mod install;
 mod installation;
 mod remove;
@@ -10,11 +11,13 @@ mod workspace;
 
 use std::env;
 use std::io::{Error, Result};
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use serde::Serialize;
-use tauri::{AppHandle, Manager, RunEvent, State, WebviewUrl, WebviewWindowBuilder, WindowEvent};
+use tauri::{AppHandle, Manager, RunEvent, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
+use tauri_plugin_dialog::DialogExt;
 
 use crate::installation::Installation;
 use crate::workspace::Workspace;
@@ -23,6 +26,8 @@ use crate::workspace::Workspace;
 const UNINSTALL: &str = "--uninstall";
 /// The same, for the copy that can delete the app's folder.
 const UNINSTALL_FROM_COPY: &str = "--uninstall-from-copy";
+/// Installing goes on in a copy too, if started beside the app: the new copy cannot be written over a running one.
+const INSTALL_FROM_COPY: &str = "--install-from-copy";
 
 #[derive(Clone, Copy, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -51,18 +56,40 @@ struct Status {
     version: &'static str,
     installed_version: Option<String>,
     has_desktop_icon: bool,
+    folder: PathBuf,
 }
 
 #[tauri::command]
 fn status(app: AppHandle, task: State<'_, Task>) -> Status {
-    let installed_version = Installation::find().ok().map(|installation| installation.version);
+    let installation = Installation::find().ok();
+    let folder = match &installation {
+        Some(installation) => installation.folder().clone(),
+        None => app.path().local_data_dir().expect("Windows names it").join(folder::NAME),
+    };
+    let installed_version = installation.map(|installation| installation.version);
     let has_desktop_icon = installed_version.is_none() || install::has_desktop_icon(&app);
-    Status { task: *task, version: env!("CARGO_PKG_VERSION"), installed_version, has_desktop_icon }
+    Status { task: *task, version: env!("CARGO_PKG_VERSION"), installed_version, has_desktop_icon, folder }
+}
+
+/// The folder the app goes to for what the user picks, or nothing if the user picks nothing.
+#[tauri::command(async)]
+fn choose_folder(window: WebviewWindow, current: PathBuf) -> std::result::Result<Option<PathBuf>, String> {
+    let mut dialog = window.dialog().file().set_parent(&window).set_title("Wohin soll Depesche?");
+    // one up, so that confirming at once keeps the folder
+    if let Some(parent) = current.parent() {
+        dialog = dialog.set_directory(parent);
+    }
+    let Some(picked) = dialog.blocking_pick_folder() else {
+        return Ok(None);
+    };
+    let target = folder::own_folder(picked.into_path().map_err(|error| error.to_string())?);
+    folder::check_writable(&target).map_err(|error| error.to_string())?;
+    Ok(Some(target))
 }
 
 #[tauri::command(async)]
-fn install(app: AppHandle, busy: State<'_, Busy>, workspace: State<'_, Workspace>, desktop_icon: bool) -> std::result::Result<(), String> {
-    busy.during(|| install::install(&app, &workspace, desktop_icon))
+fn install(app: AppHandle, busy: State<'_, Busy>, workspace: State<'_, Workspace>, folder: PathBuf, desktop_icon: bool) -> std::result::Result<(), String> {
+    busy.during(|| install::install(&app, &workspace, &folder, desktop_icon))
 }
 
 #[tauri::command(async)]
@@ -77,6 +104,12 @@ fn open_app(app: AppHandle) -> std::result::Result<(), String> {
     Ok(())
 }
 
+fn is_beside_the_app() -> bool {
+    let program = env::current_exe().ok();
+    let folder = program.as_deref().and_then(Path::parent);
+    Installation::find().is_ok_and(|installation| folder.is_some_and(|folder| folder::is_same(folder, installation.folder())))
+}
+
 fn main() {
     let argument = env::args().nth(1);
     // an older Windows without WebView2 cannot show this window: the inner installer has a plain one, and fetches WebView2
@@ -85,6 +118,8 @@ fn main() {
         Some(UNINSTALL) if has_webview => Workspace::create().and_then(|workspace| workspace.start_copy(UNINSTALL_FROM_COPY)),
         Some(UNINSTALL) => remove::remove_with_plain_window(),
         Some(UNINSTALL_FROM_COPY) => Workspace::of_copy().map(|workspace| show(Task::Remove, workspace)),
+        Some(INSTALL_FROM_COPY) => Workspace::of_copy().map(|workspace| show(Task::Install, workspace)),
+        _ if has_webview && is_beside_the_app() => Workspace::create().and_then(|workspace| workspace.start_copy(INSTALL_FROM_COPY)),
         _ if has_webview => Workspace::create().map(|workspace| show(Task::Install, workspace)),
         _ => Workspace::create().and_then(|workspace| {
             install::install_with_plain_window(&workspace)?;
@@ -98,14 +133,15 @@ fn show(task: Task, workspace: Workspace) {
     let title = if task == Task::Install { "Depesche installieren" } else { "Depesche entfernen" };
     let webview_data = workspace.webview_data();
     tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .manage(Busy::default())
         .manage(task)
         .manage(workspace)
-        .invoke_handler(tauri::generate_handler![status, install, remove, open_app])
+        .invoke_handler(tauri::generate_handler![status, choose_folder, install, remove, open_app])
         .setup(move |app| {
             WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
                 .title(title)
-                .inner_size(780.0, 480.0)
+                .inner_size(780.0, 540.0)
                 .resizable(false)
                 .maximizable(false)
                 .center()

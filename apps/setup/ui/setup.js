@@ -11,11 +11,41 @@ const close = () => frame.close();
 const parts = [...element("strip").children];
 const fold = (count) => parts.forEach((part, index) => part.toggleAttribute("data-open", index < count));
 
+/** Head and tail apart, so that a long path is cut in the middle and keeps its end. */
+function showFolder() {
+  const cut = folder.lastIndexOf("\\");
+  element("path-head").textContent = folder.slice(0, cut);
+  element("path-tail").textContent = folder.slice(cut);
+  element("path").title = folder;
+}
+
+function showNote(text, isProblem = false) {
+  element("note").textContent = text;
+  element("note").classList.toggle("problem", isProblem);
+}
+
+let choosing = false;
+
+async function chooseFolder(note) {
+  if (choosing) return;
+  choosing = true;
+  try {
+    folder = (await invoke("choose_folder", { current: folder })) ?? folder;
+    showFolder();
+    showNote(note);
+  } catch {
+    showNote("Dort fehlt der Schreibzugriff. Es bleibt beim bisherigen Ordner.", true);
+  }
+  choosing = false;
+}
+
 /** Shows a step. What it does not name is not there. */
-function show({ title, text, primary, secondary, choice = "", note = "" }) {
+function show({ title, text, primary, secondary, choice = "", note = "", canChooseFolder = false }) {
   element("title").textContent = title;
   element("text").textContent = text;
-  element("note").textContent = note;
+  showNote(note);
+  element("folder").hidden = !canChooseFolder;
+  element("change").onclick = () => chooseFolder(note);
   element("option").hidden = !choice;
   element("choice-label").textContent = choice;
   for (const [id, button] of Object.entries({ primary, secondary })) {
@@ -47,11 +77,13 @@ async function work(command, options, counts) {
   return problem;
 }
 
-const { task, version, installedVersion, hasDesktopIcon } = await invoke("status");
+const status = await invoke("status");
+const { task, version, installedVersion, hasDesktopIcon } = status;
+let { folder } = status;
 const isUpdate = installedVersion !== null;
 
 function askToInstall() {
-  const start = { choice: "Symbol auf dem Desktop", note: `Version ${version}, nur für dein Benutzerkonto` };
+  const start = { choice: "Symbol auf dem Desktop", note: `Version ${version}, nur für dein Benutzerkonto`, canChooseFolder: true };
   if (!isUpdate) return show({ ...start, title: "Depesche", text: "Alle deine Postfächer an einem Ort. Die Nachrichten bleiben auf deinem Computer.", primary: { label: "Installieren", run: install } });
   const change = installedVersion === version ? `Version ${version} ist schon da und wird erneuert.` : `Aus Version ${installedVersion} wird ${version}.`;
   show({ ...start, title: "Depesche ist schon installiert", text: `${change} Konten und Nachrichten bleiben. Ist Depesche offen, wird es geschlossen.`, primary: { label: installedVersion === version ? "Erneuern" : "Aktualisieren", run: install } });
@@ -59,8 +91,8 @@ function askToInstall() {
 
 async function install() {
   show({ title: isUpdate ? "Wird aktualisiert …" : "Wird installiert …", text: "Das dauert nur einen Moment." });
-  const problem = await work("install", { desktopIcon: element("choice").checked }, [1, 2, 3, 4, 5]);
-  if (problem !== null) return show({ title: "Das hat nicht geklappt", text: `Depesche wurde nicht installiert (${problem}). Schließ die App, falls sie noch läuft, und versuch es noch einmal.`, primary: { label: "Nochmal versuchen", run: install }, secondary: { label: "Schließen", run: close } });
+  const problem = await work("install", { folder, desktopIcon: element("choice").checked }, [1, 2, 3, 4, 5]);
+  if (problem !== null) return show({ title: "Das hat nicht geklappt", text: `Depesche wurde nicht installiert (${problem}). Schließ die App, falls sie noch läuft, oder wähl einen anderen Ordner.`, primary: { label: "Nochmal versuchen", run: install }, secondary: { label: "Schließen", run: close }, canChooseFolder: true });
   show({ title: isUpdate ? "Alles auf dem neuesten Stand" : "Fertig", text: "Du findest Depesche im Startmenü.", primary: { label: "Depesche öffnen", run: open }, secondary: { label: "Schließen", run: close } });
 }
 
@@ -95,6 +127,7 @@ window.addEventListener("keydown", (event) => {
 });
 
 fold(parts.length);
+showFolder();
 if (task === "install") {
   element("choice").checked = hasDesktopIcon;
   askToInstall();

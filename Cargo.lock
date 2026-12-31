@@ -776,6 +776,7 @@ dependencies = [
  "serde",
  "tauri",
  "tauri-build",
+ "tauri-plugin-dialog",
  "winreg",
 ]
 

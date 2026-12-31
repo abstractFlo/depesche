@@ -9,6 +9,9 @@ Windows-Anmeldeinformationsverwaltung.
 `Depesche-Setup-<Version>.exe` öffnen. Der Installer ist nicht signiert, deshalb warnt Windows beim ersten Start:
 „Weitere Informationen“ und dann „Trotzdem ausführen“. Entfernt wird Depesche in den Windows-Einstellungen unter „Apps“.
 
+Unter „Ändern“ lässt sich ein anderer Ordner wählen; Depesche kommt dort in einen Unterordner `Depesche`. Wird bei einem
+Update ein neuer Ordner gewählt, zieht die App um, Konten und Nachrichten bleiben.
+
 ## Aufbau
 
 Tauri 2, Rust, React und Tailwind, nach der hexagonalen Architektur. Abhängigkeiten zeigen nur nach innen.

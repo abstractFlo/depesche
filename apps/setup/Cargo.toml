@@ -11,4 +11,5 @@ tauri-build = "2"
 serde.workspace = true
 # the page is always the built-in one: there is no dev server for it
 tauri = { version = "2", features = ["custom-protocol"] }
+tauri-plugin-dialog = "2"
 winreg = "0.56"
