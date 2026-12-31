@@ -46,6 +46,7 @@ pub fn all() -> impl Fn(Invoke<Wry>) -> bool + Send + Sync + 'static {
         delete_messages,
         folder_choices,
         show_folder,
+        clear_folder,
         folder_removal,
         delete_folder,
         save_attachment,
@@ -169,6 +170,11 @@ fn folder_choices(app: App<'_>, account: AccountId) -> Result<Vec<FolderChoice>>
 #[tauri::command(async)]
 fn show_folder(app: App<'_>, id: FolderId, shown: bool) -> Result<()> {
     app.folders.show(id, shown)
+}
+
+#[tauri::command]
+async fn clear_folder(app: App<'_>, id: FolderId) -> Result<()> {
+    app.folders.clear(id).await
 }
 
 #[tauri::command(async)]

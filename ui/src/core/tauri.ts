@@ -31,6 +31,7 @@ export const tauriClient: MailClient = {
   deleteMessages: (ids) => invoke("delete_messages", { ids }),
   folderChoices: (account) => invoke("folder_choices", { account }),
   showFolder: (id, shown) => invoke("show_folder", { id, shown }),
+  clearFolder: (id) => invoke("clear_folder", { id }),
   folderRemoval: (id) => invoke("folder_removal", { id }),
   deleteFolder: (id, destination) => invoke("delete_folder", { id, destination }),
   saveAttachment: (message, index) => invoke("save_attachment", { message, index }),

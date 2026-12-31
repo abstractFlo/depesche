@@ -55,6 +55,8 @@ export interface MailClient {
   folderChoices(account: AccountId): Promise<FolderChoice[]>;
   /** Showing brings the folders around it along, hiding takes its subfolders along. */
   showFolder(id: FolderId, shown: boolean): Promise<void>;
+  /** Removes everything in the trash or the junk folder for good. */
+  clearFolder(id: FolderId): Promise<void>;
   /** What would go with the folder. */
   folderRemoval(id: FolderId): Promise<FolderRemoval>;
   /** Deletes a folder with its subfolders and moves their mail. Without a destination they must be empty. */

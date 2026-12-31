@@ -107,6 +107,29 @@ impl FolderService {
         Ok(FolderRemoval { messages: folders.iter().map(|folder| folder.total).sum(), folders })
     }
 
+    /// Removes all mail in the trash or the junk folder for good, older mail that only the server has too.
+    pub async fn clear(&self, id: FolderId) -> Result<()> {
+        let folder = self.messages.folder(id)?;
+        if !folder.role.is_discarded() {
+            return Err(Error::Refused("only the trash and the junk folder can be emptied".to_owned()));
+        }
+        let result = self.clear_on_server(&folder).await;
+        self.sync.start(folder.account_id);
+        self.events.publish(Event::MailChanged);
+        result
+    }
+
+    async fn clear_on_server(&self, folder: &Folder) -> Result<()> {
+        let mut session = self.sync.take_over(folder.account_id).await?;
+        let opened = session.open(&folder.remote_name).await?;
+        self.messages.open_folder(folder.id, opened.uid_validity)?;
+        for batch in session.uids().await?.chunks(BATCH) {
+            session.delete(batch).await?;
+            self.messages.remove_uids(folder.id, batch)?;
+        }
+        Ok(())
+    }
+
     /// Deletes a folder with its subfolders and moves the mail in them to `destination`. Without one they must be empty.
     pub async fn delete(&self, id: FolderId, destination: Option<FolderId>) -> Result<()> {
         let expected = self.removal(id)?.folders;

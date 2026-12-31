@@ -1,9 +1,9 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Inbox, ListFilter, Paperclip, Reply, SearchX, Star } from "lucide-react";
+import { Inbox, ListFilter, Paperclip, Reply, SearchX, Star, Trash2 } from "lucide-react";
 import { type MouseEvent, type ReactNode, useEffect, useRef } from "react";
 import { AccountMark } from "../../components/account-mark";
 import { Avatar } from "../../components/avatar";
-import { IconButton, LabelChip } from "../../components/controls";
+import { Button, IconButton, LabelChip } from "../../components/controls";
 import type { Account } from "../../core/bindings/Account";
 import type { AccountId } from "../../core/bindings/AccountId";
 import type { ConversationSummary } from "../../core/bindings/ConversationSummary";
@@ -124,12 +124,14 @@ interface ListProps {
   unreadOnly: boolean;
   isSearch: boolean;
   onUnreadOnly: (on: boolean) => void;
+  /** Empties the folder, where that is possible. */
+  onClear: (() => void) | null;
   onSelect: (row: ConversationSummary, event: MouseEvent) => void;
   onMenu: (row: ConversationSummary, event: MouseEvent) => void;
   onEnd: () => void;
 }
 
-export function ConversationList({ title, scope, composeFrom, tabs, rows, shown, selected, head, settings, accounts, folders, labels, mixesAccounts, unreadOnly, isSearch, onUnreadOnly, onSelect, onMenu, onEnd }: ListProps) {
+export function ConversationList({ title, scope, composeFrom, tabs, rows, shown, selected, head, settings, accounts, folders, labels, mixesAccounts, unreadOnly, isSearch, onUnreadOnly, onClear, onSelect, onMenu, onEnd }: ListProps) {
   const client = useClient();
   const queries = useQueryClient();
   const sent = new Set(folders.filter(({ role }) => role === "sent").map(({ id }) => id));
@@ -141,6 +143,13 @@ export function ConversationList({ title, scope, composeFrom, tabs, rows, shown,
       <ListHeader title={title} scope={scope} composeFrom={composeFrom} tabs={tabs}>
         <IconButton icon={ListFilter} label={unreadOnly ? "Alle anzeigen" : "Nur ungelesene anzeigen"} active={unreadOnly} onClick={() => onUnreadOnly(!unreadOnly)} />
       </ListHeader>
+      {onClear && rows !== undefined && rows.length > 0 && (
+        <div className="shrink-0 px-3 pb-4">
+          <Button icon={Trash2} onClick={onClear}>
+            {title} leeren
+          </Button>
+        </div>
+      )}
       {rows?.length === 0 ? (
         isSearch ? (
           <Empty icon={SearchX} title="Nichts gefunden">

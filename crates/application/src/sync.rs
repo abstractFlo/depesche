@@ -310,7 +310,7 @@ impl Worker {
                 return self.locate(session, id, &folder).await;
             }
             Change::Delete => {
-                session.delete(location.uid).await?;
+                session.delete(&[location.uid]).await?;
                 return messages.forget(id);
             }
             Change::Upload => return Ok(()),

@@ -127,14 +127,15 @@ interface SidebarProps {
   onView: (view: View) => void;
   onMove: (ids: MessageId[], folder: FolderId) => void;
   onDeleteFolder: (folder: Folder) => void;
+  onClearFolder: (folder: Folder) => void;
 }
 
 /** Every folder of every account. */
-export function Sidebar({ accounts, labels, navigation, view, onView, onMove, onDeleteFolder }: SidebarProps) {
+export function Sidebar({ accounts, labels, navigation, view, onView, onMove, onDeleteFolder, onClearFolder }: SidebarProps) {
   const openPage = useOpenPage();
   const states = useSyncStates();
   const openMenu = useContextMenu();
-  const menus = useNavigationMenus(navigation.folders, onDeleteFolder);
+  const menus = useNavigationMenus(navigation.folders, onDeleteFolder, onClearFolder);
   const entry = (target: View, unread: number) => ({ active: isSameView(view, target), onOpen: () => onView(target), onMenu: (event: MouseEvent) => openMenu(event, menus.view(target, unread)) });
   const unreadOf = (label: Label) => navigation.labelUnread.find(([id]) => id === label.id)?.[1] ?? 0;
 

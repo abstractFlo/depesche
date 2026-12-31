@@ -13,7 +13,7 @@ import type { Message } from "../../core/bindings/Message";
 import { useClient } from "../../core/context";
 import type { MailClient } from "../../core/mail-client";
 import { folderName } from "../../core/text";
-import type { MailActions } from "./actions";
+import { type MailActions, canBeCleared } from "./actions";
 import { MAIL, useOpenPage } from "./pages";
 import { EVERYTHING, type View, accountOf } from "./selection";
 
@@ -65,7 +65,7 @@ export function useConversationMenu(folders: Folder[], labels: Label[], selectAl
 }
 
 /** For what the sidebar shows. */
-export function useNavigationMenus(folders: Folder[], onDeleteFolder?: (folder: Folder) => void) {
+export function useNavigationMenus(folders: Folder[], onDeleteFolder?: (folder: Folder) => void, onClearFolder?: (folder: Folder) => void) {
   const client = useClient();
   const openPage = useOpenPage();
   const { attempt } = useNotices();
@@ -75,8 +75,9 @@ export function useNavigationMenus(folders: Folder[], onDeleteFolder?: (folder: 
     const rows = await client.conversations({ view, search: "", unreadOnly: true, limit: EVERYTHING });
     if (rows.length > 0) await client.setSeen(rows.flatMap(({ messageIds }) => messageIds), true);
   };
-  const deleteFolder = (view: View): MenuEntry[] => {
+  const removal = (view: View): MenuEntry[] => {
     const folder = view.kind === "folder" ? folders.find(({ id }) => id === view.id) : undefined;
+    if (folder && canBeCleared(folder) && onClearFolder) return ["line", { label: `${folderName(folder)} leeren`, icon: Trash2, danger: true, disabled: folder.total === 0, run: () => onClearFolder(folder) }];
     // the mailbox needs the others itself
     if (folder?.role !== "other" || !onDeleteFolder) return [];
     return ["line", { label: "Ordner löschen", icon: Trash2, danger: true, run: () => onDeleteFolder(folder) }];
@@ -87,7 +88,7 @@ export function useNavigationMenus(folders: Folder[], onDeleteFolder?: (folder: 
       compose(accountOf(view, folders)),
       refresh,
       ...(view.kind === "label" ? ["line" as const, { label: "Labels verwalten", icon: Tag, run: () => openPage({ kind: "settings", section: "labels" }) }] : []),
-      ...deleteFolder(view),
+      ...removal(view),
     ],
     account: (account: Account): MenuEntry[] => [
       compose(account.id),

@@ -7,6 +7,7 @@ import type { MessageId } from "../../core/bindings/MessageId";
 import { useRef } from "react";
 import { useNotices } from "../../components/notices";
 import { useClient } from "../../core/context";
+import { useAccounts } from "../../core/queries";
 import { folderName } from "../../core/text";
 
 export interface MailActions {
@@ -82,5 +83,24 @@ export function useMailActions(folders: Folder[], onLeave: (ids: MessageId[]) =>
       toggleLabel: (label, on) => void attempt(() => client.setLabel(ids, label, on)),
       keepsUnread: (anchor) => keptUnread.current === anchor,
     };
+  };
+}
+
+/** The folders whose mail can be removed all at once. */
+export const canBeCleared = (folder: Folder) => folder.role === "trash" || folder.role === "junk";
+
+/** Empties the trash or the junk folder once the user has agreed. `onClear` is called when it begins. */
+export function useClearFolder(onClear: (folder: Folder) => void): (folder: Folder) => Promise<void> {
+  const client = useClient();
+  const { data: accounts = [] } = useAccounts();
+  const { attempt, ask, tell } = useNotices();
+  return async (folder) => {
+    const name = folderName(folder);
+    const account = accounts.find(({ id }) => id === folder.accountId)?.label;
+    const text = `Alle Nachrichten in „${name}“ von „${account}“ werden endgültig gelöscht, auch auf dem Server. Sie lassen sich danach nicht wiederherstellen.`;
+    if (!(await ask({ title: `${name} leeren?`, text, confirm: `${name} leeren` }))) return;
+    onClear(folder);
+    tell({ text: `${name} wird geleert …` });
+    if (await attempt(() => client.clearFolder(folder.id))) tell({ text: `${name} geleert` });
   };
 }

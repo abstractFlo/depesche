@@ -216,7 +216,8 @@ pub trait MailSession: Send {
     async fn flags(&mut self, first: u32, last: u32) -> Result<Vec<(u32, Flags)>>;
     async fn set_flag(&mut self, uid: u32, change: &FlagChange) -> Result<()>;
     async fn move_to(&mut self, uids: &[u32], folder: &str) -> Result<()>;
-    async fn delete(&mut self, uid: u32) -> Result<()>;
+    /// Removes messages for good.
+    async fn delete(&mut self, uids: &[u32]) -> Result<()>;
     async fn append(&mut self, folder: &str, source: &[u8]) -> Result<()>;
     async fn find(&mut self, message_id: &str) -> Result<Option<u32>>;
     /// Waits in the inbox for news, a call or the end of the time.

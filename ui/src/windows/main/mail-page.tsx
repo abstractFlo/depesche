@@ -18,7 +18,7 @@ import { useMedia } from "../../core/media";
 import { useAccounts, useConversations, useLabels, useNavigation } from "../../core/queries";
 import { errorText, folderName } from "../../core/text";
 import { useTheme } from "../../core/theme";
-import { useMailActions } from "./actions";
+import { canBeCleared, useClearFolder, useMailActions } from "./actions";
 import { ConversationList } from "./conversation-list";
 import { DeleteFolderDialog } from "./delete-folder-dialog";
 import { DraftList } from "./draft-list";
@@ -167,6 +167,10 @@ export function MailPage({ settings }: { settings: Settings }) {
     choose(rows[index < 0 ? 0 : Math.min(Math.max(index + direction, 0), rows.length - 1)]);
   };
   const folders = navigation?.folders ?? [];
+  const clearFolder = useClearFolder((folder) => {
+    if (view.kind === "folder" && view.id === folder.id) choose(undefined);
+  });
+  const clearable = folders.find((folder) => view.kind === "folder" && folder.id === view.id && canBeCleared(folder));
   const newest = selectedRows[0]?.latest.id;
   const hasList = view.kind !== "drafts";
   /** What acts on the list does nothing while the drafts are shown. */
@@ -256,7 +260,7 @@ export function MailPage({ settings }: { settings: Settings }) {
               ? ([INBOX, { kind: "flagged" }, { kind: "drafts" }] satisfies View[]).map((tab) => ({ view: tab, name: viewTitle(tab, folders, labels) }))
               : TAB_ROLES.flatMap((role) => folders.filter((folder) => folder.accountId === accountId && folder.role === role)).map((folder) => ({ view: { kind: "folder", id: folder.id }, name: folderName(folder) })),
         };
-  const sidebar = <Sidebar accounts={accounts} labels={labels} navigation={navigation} view={view} onView={open} onMove={actions.move} onDeleteFolder={setFolderToDelete} />;
+  const sidebar = <Sidebar accounts={accounts} labels={labels} navigation={navigation} view={view} onView={open} onMove={actions.move} onDeleteFolder={setFolderToDelete} onClearFolder={(folder) => void clearFolder(folder)} />;
   return (
     <WindowLayout bar={bar}>
       {showsSidebar && !isNarrow ? sidebar : <Rail accounts={accounts} navigation={navigation} view={view} onView={open} />}
@@ -288,6 +292,7 @@ export function MailPage({ settings }: { settings: Settings }) {
             unreadOnly={unreadOnly}
             isSearch={search !== ""}
             onUnreadOnly={setUnreadOnly}
+            onClear={clearable ? () => void clearFolder(clearable) : null}
             onSelect={select}
             onMenu={openRowMenu}
             onEnd={() => rows && rows.length >= shown && setShown(shown + PAGE)}

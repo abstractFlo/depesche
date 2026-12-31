@@ -204,8 +204,8 @@ impl MailSession for ImapSession {
         self.remove(uids).await
     }
 
-    async fn delete(&mut self, uid: u32) -> Result<()> {
-        self.remove(&[uid]).await
+    async fn delete(&mut self, uids: &[u32]) -> Result<()> {
+        self.remove(uids).await
     }
 
     async fn append(&mut self, folder: &str, source: &[u8]) -> Result<()> {
