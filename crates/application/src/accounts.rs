@@ -23,6 +23,7 @@ impl AccountService {
 
     /// Adds an account once both of its servers accept the sign-in.
     pub async fn add(&self, profile: AccountProfile, password: &str) -> Result<AccountId> {
+        let profile = profile.trimmed();
         self.check(&profile, password).await?;
         let id = self.accounts.create_account(&profile)?;
         if let Err(error) = self.secrets.set_password(id, password) {
@@ -36,6 +37,7 @@ impl AccountService {
 
     /// `password` is `None` when the user left it as it is.
     pub async fn update(&self, account: Account, password: Option<&str>) -> Result<()> {
+        let account = Account { profile: account.profile.trimmed(), ..account };
         let current = self.accounts.account(account.id)?;
         let servers_changed = (&current.profile.incoming, &current.profile.outgoing) != (&account.profile.incoming, &account.profile.outgoing);
         if servers_changed || password.is_some() {

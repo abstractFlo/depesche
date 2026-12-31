@@ -59,6 +59,14 @@ pub enum InvalidAccount {
 }
 
 impl AccountProfile {
+    /// Without the spaces that come along when an address or a server name is pasted.
+    pub fn trimmed(mut self) -> Self {
+        for text in [&mut self.address, &mut self.incoming.host, &mut self.incoming.username, &mut self.outgoing.host, &mut self.outgoing.username] {
+            *text = text.trim().to_owned();
+        }
+        self
+    }
+
     pub fn validate(&self) -> Result<(), InvalidAccount> {
         EmailAddress::parse(&self.address).map_err(|_| InvalidAccount::Address)?;
         self.incoming.validate()?;
@@ -101,5 +109,23 @@ mod tests {
         assert_eq!(server("localhost.example.org", Security::None).validate(), Err(InvalidAccount::Unencrypted));
         assert_eq!(server("127.0.0.1", Security::None).validate(), Ok(()));
         assert_eq!(server("imap.example.org", Security::StartTls).validate(), Ok(()));
+    }
+
+    #[test]
+    fn pasted_spaces_do_not_reach_the_connection() {
+        let profile = AccountProfile {
+            label: "Privat".into(),
+            sender_name: "Anna".into(),
+            address: "anna@example.org ".into(),
+            color: "#4a7fd6".into(),
+            incoming: server(" imap.example.org", Security::Tls),
+            outgoing: server("smtp.example.org\t", Security::Tls),
+            signature_id: None,
+        }
+        .trimmed();
+        assert_eq!(
+            (profile.address.as_str(), profile.incoming.host.as_str(), profile.outgoing.host.as_str()),
+            ("anna@example.org", "imap.example.org", "smtp.example.org")
+        );
     }
 }

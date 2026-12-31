@@ -18,10 +18,15 @@ const HINTS: Record<ProviderHint, string> = {
 
 const SECURITY: [Security, string][] = [["tls", "TLS"], ["startTls", "STARTTLS"], ["none", "Keine"]];
 
-const emptyServer = (port: number): Server => ({ host: "", port, security: "tls", username: "" });
-const emptyProfile = (color: string): AccountProfile => ({ label: "", senderName: "", address: "", color, incoming: emptyServer(993), outgoing: emptyServer(465), signatureId: null });
+type Ports = Record<Security, number>;
+const IMAP_PORTS: Ports = { tls: 993, startTls: 143, none: 143 };
+const SMTP_PORTS: Ports = { tls: 465, startTls: 587, none: 25 };
 
-function ServerFields({ title, server, onChange }: { title: string; server: Server; onChange: (server: Server) => void }) {
+const emptyServer = (port: number): Server => ({ host: "", port, security: "tls", username: "" });
+const emptyProfile = (color: string): AccountProfile => ({ label: "", senderName: "", address: "", color, incoming: emptyServer(IMAP_PORTS.tls), outgoing: emptyServer(SMTP_PORTS.tls), signatureId: null });
+
+function ServerFields({ title, ports, server, onChange }: { title: string; ports: Ports; server: Server; onChange: (server: Server) => void }) {
+  const changeSecurity = (security: Security) => onChange({ ...server, security, port: ports[security] });
   return (
     <fieldset className="grid grid-cols-[1fr_5.5rem_8.5rem] gap-x-2 gap-y-3">
       <legend className="mb-2 font-semibold">{title}</legend>
@@ -32,7 +37,7 @@ function ServerFields({ title, server, onChange }: { title: string; server: Serv
         <TextInput required inputMode="numeric" pattern="\d{1,5}" value={server.port || ""} onChange={(event) => onChange({ ...server, port: Math.min(Number(event.target.value.replace(/\D/g, "")), 65535) })} />
       </Field>
       <Field label="Verschlüsselung">
-        <Select value={server.security} onChange={(event) => onChange({ ...server, security: event.target.value as Security })}>
+        <Select value={server.security} onChange={(event) => changeSecurity(event.target.value as Security)}>
           {SECURITY.map(([value, text]) => (
             <option key={value} value={value}>
               {text}
@@ -146,8 +151,8 @@ function ProfileForm({ id, initial, onDone }: { id: AccountId | null; initial: A
         </button>
         {showsServers && (
           <div className="space-y-5">
-            <ServerFields title="Empfang (IMAP)" server={profile.incoming} onChange={(incoming) => changeServer({ incoming })} />
-            <ServerFields title="Versand (SMTP)" server={profile.outgoing} onChange={(outgoing) => changeServer({ outgoing })} />
+            <ServerFields title="Empfang (IMAP)" ports={IMAP_PORTS} server={profile.incoming} onChange={(incoming) => changeServer({ incoming })} />
+            <ServerFields title="Versand (SMTP)" ports={SMTP_PORTS} server={profile.outgoing} onChange={(outgoing) => changeServer({ outgoing })} />
           </div>
         )}
       </div>
