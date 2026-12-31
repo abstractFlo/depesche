@@ -1,0 +1,44 @@
+# Änderungen
+
+Was sich für dich in Depesche ändert, die neueste Version zuerst. Den Abschnitt einer Version zeigt auch ihre Seite unter „Releases“.
+
+## 0.4.0 – 2026-12-31
+
+### Neu
+
+- Papierkorb und Spam lassen sich auf einmal leeren, auch mit den älteren Nachrichten, die nur auf dem Server liegen.
+
+## 0.3.1 – 2026-12-31
+
+### Neu
+
+- In den Einstellungen eines Kontos wählst du, welche Ordner Depesche zeigt und abgleicht. Die Nachrichten der übrigen bleiben erhalten.
+
+### Verbessert
+
+- Die Verschlüsselung folgt beim Einrichten eines Kontos dem Port.
+
+### Behoben
+
+- Löschen schlug fehl, wenn der Papierkorb des Postfachs nicht erkannt wurde. Depesche kennt jetzt mehr Namen und legt fehlende Ordner auf dem Server an.
+- Ein mitkopiertes Leerzeichen vor dem Namen des Servers verhinderte die Verbindung.
+
+## 0.3.0 – 2026-12-31
+
+### Neu
+
+- Beim Installieren lässt sich der Ordner wählen. Wählst du bei einem Update einen anderen, zieht die App um; Konten und Nachrichten bleiben.
+
+## 0.2.1 – 2026-12-30
+
+An der App hat sich nichts geändert, nur an der Veröffentlichung des Installers.
+
+## 0.2.0 – 2026-12-30
+
+Die erste veröffentlichte Version: mehrere Postfächer über IMAP, Unterhaltungen, Labels, Signaturen und ein eigenes Fenster zum Installieren und Entfernen.
+
+### Sicherheit
+
+- Die Nachrichten liegen verschlüsselt auf dem Computer. Der Schlüssel liegt in der Windows-Anmeldeinformationsverwaltung.
+- Anhänge zeigen ihre echte Dateiendung, und Windows erkennt, dass sie aus dem Internet stammen.
+- Wird bei einem Konto der Server geändert, fragt Depesche erneut nach dem Passwort.

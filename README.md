@@ -39,4 +39,5 @@ einzurichten ist, steht in `scripts/dev-windows.mjs`.
 | `cargo test -p depesche-domain -p depesche-application -p depesche-adapters` | führt die Tests aus |
 
 GitHub prüft und baut jeden Stand von `main`; der Installer hängt am jeweiligen Lauf. Für eine neue Version die Nummer in
-`Cargo.toml` erhöhen und einen Tag wie `v0.2.0` hochladen, dann steht der Installer unter „Releases“.
+`Cargo.toml` erhöhen, in `CHANGELOG.md` einen Abschnitt dafür schreiben und einen Tag wie `v0.2.0` hochladen. Dann steht der
+Installer mit diesem Abschnitt unter „Releases“.
