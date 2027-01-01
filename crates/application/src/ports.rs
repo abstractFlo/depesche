@@ -265,6 +265,8 @@ pub trait MessageFormat: Send + Sync {
     /// Always finds something to show, however broken the message is.
     fn parse(&self, source: &[u8], received_at: i64) -> ParsedMessage;
     fn body(&self, source: &[u8]) -> MessageBody;
+    /// The message as HTML to stand below an answer, without anything that could change the looks of the answer itself.
+    fn quote(&self, source: &[u8]) -> String;
     fn attachment(&self, source: &[u8], index: u32) -> Option<File>;
     fn build(&self, message: &OutgoingMessage) -> Result<Vec<u8>>;
     fn sanitize(&self, html: &str) -> String;

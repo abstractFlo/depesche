@@ -59,8 +59,13 @@ export const tauriClient: MailClient = {
 
   openLink: (url) => invoke("open_link", { url }),
 
+  version: () => invoke("version"),
+  findUpdate: () => invoke("find_update"),
+  installUpdate: () => invoke("install_update"),
+
   onChange: (topic, listener) => subscribe(topic, listener),
   onSyncState: (listener) => subscribe<AccountStatus>("sync-state", ({ payload }) => listener(payload)),
+  onUpdateProgress: (listener) => subscribe<number>("update-progress", ({ payload }) => listener(payload)),
 };
 
 /** The labels are given in apps/desktop/src/windows.rs. */

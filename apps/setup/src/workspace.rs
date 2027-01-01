@@ -41,12 +41,18 @@ impl Workspace {
     }
 
     /// Windows lets no program delete itself, so a hidden shell does it, as soon as this one and its web view have ended.
-    pub fn delete_after_exit(&self) -> Result<()> {
+    /// `with_program` takes along this program itself, and its folder if that is empty then: what an update downloaded.
+    pub fn delete_after_exit(&self, with_program: bool) -> Result<()> {
         // by their full paths: programs are looked for beside this one first, and that is the downloads folder
         let system = PathBuf::from(env::var_os("SystemRoot").unwrap_or_else(|| r"C:\Windows".into())).join("System32");
         let ping = system.join("ping.exe");
         let (folder, webview, copy) = (self.0.display(), self.webview_data(), self.file(COPY));
-        let delete = format!(r#"rd /s /q "{}" & del /q "{}" & rd "{folder}""#, webview.display(), copy.display());
+        let mut delete = format!(r#"rd /s /q "{}" & del /q "{}" & rd "{folder}""#, webview.display(), copy.display());
+        if with_program {
+            let program = env::current_exe()?;
+            let parent = program.parent().unwrap_or(Path::new(""));
+            delete = format!(r#"del /q "{}" & rd "{}" & {delete}"#, program.display(), parent.display());
+        }
         Command::new(system.join("cmd.exe"))
             .raw_arg(format!(r#"/d /s /c "for /l %i in (1,1,20) do if exist "{folder}" ("{}" -n 2 127.0.0.1 & {delete})""#, ping.display()))
             .current_dir(system)

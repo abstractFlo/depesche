@@ -31,6 +31,12 @@ pub enum Error {
     Storage(String),
     #[error("the keychain failed: {0}")]
     Secrets(String),
+    #[error("the update failed: {0}")]
+    UpdateFailed(String),
+    #[error("the update does not come from the makers of the app: {0}")]
+    UpdateUntrusted(String),
+    #[error("a message is being sent or cannot be saved")]
+    MessageUnderWay,
     #[error("the app made a mistake: {0}")]
     Internal(String),
 }

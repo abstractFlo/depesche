@@ -18,6 +18,7 @@ use tokio::net::TcpStream;
 use tokio::sync::Notify;
 use tokio::time::{Instant, timeout};
 
+use crate::bounded::Bounded;
 use crate::tls::encrypt;
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(20);
@@ -44,13 +45,13 @@ async fn sign_in(account: &AccountProfile, password: &str) -> Result<ImapSession
     let server = &account.incoming;
     let tcp = TcpStream::connect((server.host.as_str(), server.port)).await.map_err(|error| Error::Network(error.to_string()))?;
     let client = match server.security {
-        Security::Tls => greeted(Box::new(encrypt(tcp, &server.host).await?)).await?,
-        Security::None => greeted(Box::new(tcp)).await?,
+        Security::Tls => greeted(Box::new(Bounded::new(encrypt(tcp, &server.host).await?))).await?,
+        Security::None => greeted(Box::new(Bounded::new(tcp))).await?,
         Security::StartTls => {
-            let mut plain = Client::new(tcp);
+            let mut plain = Client::new(Bounded::new(tcp));
             read_greeting(&mut plain).await?;
             plain.run_command_and_check_ok("STARTTLS", None).await.map_err(failed)?;
-            Client::new(Box::new(encrypt(plain.into_inner(), &server.host).await?) as Stream)
+            Client::new(Box::new(Bounded::new(encrypt(plain.into_inner().into_inner(), &server.host).await?)) as Stream)
         }
     };
     let mut session = client.login(&server.username, password).await.map_err(|(error, _)| match error {

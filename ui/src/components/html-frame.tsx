@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { useClient } from "../core/context";
-import { followLink } from "../core/links";
+import { followLink, linkTarget } from "../core/links";
 import { useTheme } from "../core/theme";
 
 const SCROLLBAR_HEIGHT = 12;
+const LONGEST_PATH = 120;
 /** Of `--panel` in the dark. */
 const PANEL_LIGHTNESS = 0.375;
 const QUOTES = "blockquote[type=cite], .gmail_quote, #divRplyFwdMsg";
@@ -11,7 +12,7 @@ const QUOTES = "blockquote[type=cite], .gmail_quote, #divRplyFwdMsg";
 function page(html: string, options: { dark: boolean; remoteImages: boolean }): string {
   const colors = getComputedStyle(document.documentElement);
   const policy = `default-src 'none'; style-src 'unsafe-inline'; img-src data:${options.remoteImages ? " http: https:" : ""}`;
-  return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${policy}"><style>
+  return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="x-dns-prefetch-control" content="off"><meta http-equiv="Content-Security-Policy" content="${policy}"><style>
     :root { color-scheme: ${options.dark ? "dark" : "light"} !important; }
     html { overflow-y: hidden; scrollbar-width: thin; }
     /* The frame takes its height from the page. A page as high as its frame, as some mail asks for, would stay at nothing. */
@@ -60,6 +61,21 @@ function foldQuotes(content: Document) {
   details.append(summary, quote);
 }
 
+/** Names the target of a link in the corner, as browsers do: its text can claim anything. The host is never cut off. */
+function LinkTarget({ href }: { href: string }) {
+  const box = useRef<HTMLDivElement>(null);
+  // a popover lies above everything else
+  useEffect(() => box.current?.showPopover(), []);
+  const { before, host, after } = linkTarget(href);
+  return (
+    <div ref={box} popover="manual" aria-hidden className="pointer-events-none fixed inset-auto bottom-2 left-2 m-0 max-w-[min(44rem,calc(100vw-1rem))] rounded-xl border border-line bg-panel px-2.5 py-1 text-sm wrap-anywhere text-ink-2 shadow-panel">
+      {before}
+      <span className="font-semibold text-ink">{host}</span>
+      {after.length > LONGEST_PATH ? `${after.slice(0, LONGEST_PATH)}…` : after}
+    </div>
+  );
+}
+
 /**
  * Shows the HTML of a stranger. The app has removed scripts and forms already; the frame runs no scripts either way,
  * and its own content policy keeps remote pictures out until the user wants them.
@@ -70,6 +86,7 @@ export function HtmlFrame({ html, remoteImages, fold = false }: { html: string; 
   const frame = useRef<HTMLIFrameElement>(null);
   const [height, setHeight] = useState(0);
   const [source, setSource] = useState("");
+  const [target, setTarget] = useState<string | null>(null);
 
   // after the theme's colours are on the page
   useEffect(() => setSource(page(html, { dark: theme === "dark", remoteImages })), [html, theme, remoteImages]);
@@ -80,6 +97,7 @@ export function HtmlFrame({ html, remoteImages, fold = false }: { html: string; 
   const prepare = () => {
     const content = frame.current?.contentDocument;
     if (!content?.body) return;
+    setTarget(null);
     if (theme === "dark") darken(content);
     if (fold) foldQuotes(content);
     content.addEventListener("click", (event) => {
@@ -99,6 +117,10 @@ export function HtmlFrame({ html, remoteImages, fold = false }: { html: string; 
     content.addEventListener("keydown", (event) => {
       if (frame.current?.dispatchEvent(new KeyboardEvent("keydown", event)) === false) event.preventDefault();
     });
+    for (const type of ["pointerover", "focusin"]) {
+      content.addEventListener(type, (event) => setTarget((event.target as Element).closest?.("a[href]")?.getAttribute("href") ?? null));
+    }
+    for (const type of ["pointerleave", "focusout"]) content.documentElement.addEventListener(type, () => setTarget(null));
     const measure = () => {
       const { documentElement: root } = content;
       // a page wider than the window scrolls sideways, and its scrollbar needs room
@@ -114,6 +136,7 @@ export function HtmlFrame({ html, remoteImages, fold = false }: { html: string; 
   return (
     <div className="overflow-hidden rounded-xl">
       <iframe ref={frame} title="Inhalt der Nachricht" sandbox="allow-same-origin" srcDoc={source} onLoad={prepare} className="block w-full border-0" style={{ height, colorScheme: theme }} />
+      {target && <LinkTarget key={target} href={target} />}
     </div>
   );
 }

@@ -1,5 +1,6 @@
 import { type ReactNode, useMemo } from "react";
 import { useClient } from "../core/context";
+import { followLink, linkTarget } from "../core/links";
 
 interface Block {
   kind: "text" | "quote" | "signature";
@@ -9,7 +10,7 @@ interface Block {
 function blocksOf(text: string): Block[] {
   const blocks: Block[] = [];
   let inSignature = false;
-  for (const line of text.replace(/\s+$/, "").split(/\r?\n/)) {
+  for (const line of text.trimEnd().split(/\r?\n/)) {
     if (line === "-- " || line === "--") inSignature = true;
     const kind = line.startsWith(">") ? "quote" : inSignature ? "signature" : "text";
     const last = blocks.at(-1);
@@ -25,15 +26,18 @@ function Linked({ text }: { text: string }) {
   let end = 0;
   for (const match of text.matchAll(/https?:\/\/[^\s<>"]+[^\s<>".,;:!?)\]}'„“]/g)) {
     const url = match[0];
+    const { before, host, after } = linkTarget(url);
     parts.push(
       text.slice(end, match.index),
       <a
         key={match.index}
         href={url}
+        // letters that only look like others
+        data-tip={url.toLowerCase().includes(host) ? undefined : before + host + after}
         className="text-accent underline underline-offset-2"
         onClick={(event) => {
           event.preventDefault();
-          void client.openLink(url);
+          void followLink(client, url).catch(() => undefined);
         }}
       >
         {url}

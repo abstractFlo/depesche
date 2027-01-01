@@ -1,13 +1,20 @@
 //! The app's windows: the main one, and one per message being written, so that others can be read meanwhile. Each loads the same page, which looks at its window's label to know what to show.
 
+use std::time::Duration;
+
+use depesche_application::{Error, Result};
 use depesche_domain::id::DraftId;
 use depesche_domain::settings::OnClose;
-use tauri::{AppHandle, CloseRequestApi, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
+use tauri::{AppHandle, CloseRequestApi, Emitter, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+use tokio::time::sleep;
 
 use crate::services::Services;
 
 const MAIN: &str = "main";
 const COMPOSER: &str = "composer-";
+/// How long the messages being written may take to be saved.
+const SAVING_TRIES: u32 = 100;
+const SAVING_PAUSE: Duration = Duration::from_millis(100);
 
 struct Shape {
     title: &'static str,
@@ -78,6 +85,29 @@ pub fn after_close(app: &AppHandle, label: &str) {
     } else if let Some(id) = label.strip_prefix(COMPOSER).and_then(|id| id.parse().ok()) {
         discard_if_empty(app, DraftId(id));
     }
+}
+
+/// Closes the windows of messages being written, each of which saves its draft first and stays open if it cannot.
+pub async fn close_composers(app: &AppHandle) -> Result<()> {
+    let is_sending = || app.state::<Services>().compose.is_sending();
+    // its window is the one to say so if that fails
+    if is_sending() {
+        return Err(Error::MessageUnderWay);
+    }
+    for window in composers(app) {
+        window.close().map_err(|error| Error::Internal(error.to_string()))?;
+    }
+    for _ in 0..SAVING_TRIES {
+        if composers(app).is_empty() {
+            return if is_sending() { Err(Error::MessageUnderWay) } else { Ok(()) };
+        }
+        sleep(SAVING_PAUSE).await;
+    }
+    Err(Error::MessageUnderWay)
+}
+
+fn composers(app: &AppHandle) -> Vec<WebviewWindow> {
+    app.webview_windows().into_iter().filter(|(label, _)| label.starts_with(COMPOSER)).map(|(_, window)| window).collect()
 }
 
 fn discard_if_empty(app: &AppHandle, id: DraftId) {

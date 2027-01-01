@@ -5,6 +5,7 @@ mod commands;
 mod events;
 mod services;
 mod tray;
+mod updates;
 mod windows;
 
 use tauri::{Manager, RunEvent, WindowEvent};
@@ -12,6 +13,7 @@ use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
 use tracing_subscriber::EnvFilter;
 
 use crate::services::Services;
+use crate::updates::Updates;
 
 /// The HTML parser remarks on markup that is only untidy, which mail often is.
 const LOGGED: &str = "warn,depesche=info,html5ever=error";
@@ -35,6 +37,8 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(Updates::default())
         .setup(|app| {
             let services = match Services::connect(app.handle()) {
                 Ok(services) => services,

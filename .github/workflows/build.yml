@@ -51,7 +51,8 @@ jobs:
           path: target/installer/*.exe
           if-no-files-found: error
 
-  # A tag such as v0.2.0 puts the installer on the releases page, with the version's section of the changelog.
+  # A tag such as v0.2.0 puts the installer on the releases page, with the version's section of the changelog. latest.json
+  # beside it tells installed apps about the version. Only this job gets to see the key that signs it.
   release:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: [checks, installer]
@@ -62,6 +63,11 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: pnpm install --frozen-lockfile --ignore-scripts
       - run: |
           awk -v version="${GITHUB_REF_NAME#v}" '/^## /{found = $2 == version; next} found' CHANGELOG.md > notes.md
           grep -q '[^[:space:]]' notes.md
@@ -69,5 +75,8 @@ jobs:
         env: &github
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-      - run: gh release create "$GITHUB_REF_NAME" --verify-tag --notes-file notes.md --generate-notes *.exe
+      - run: node scripts/update-manifest.mjs "${GITHUB_REF_NAME#v}" notes.md
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      - run: gh release create "$GITHUB_REF_NAME" --verify-tag --notes-file notes.md --generate-notes *.exe latest.json
         env: *github

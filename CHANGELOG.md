@@ -4,10 +4,25 @@ Was sich für dich in Depesche ändert, die neueste Version zuerst. Den Abschnit
 
 ## Unveröffentlicht
 
+### Neu
+
+- Depesche findet neue Versionen selbst, zeigt dir ihre Änderungen und installiert sie, wenn du zustimmst. Du findest das unter „Update“ in der Seitenleiste und in den Einstellungen unter „Updates“.
+- „Über Depesche“ in den Einstellungen zeigt, welche Software von anderen Depesche benutzt und unter welcher Lizenz sie steht.
+- Zeigst du in einer Nachricht auf einen Link, steht unten links, wohin er wirklich führt.
+
+### Verbessert
+
+- Beim Schreiben steht neben dem Namen eines Empfängers auch seine Adresse.
+- „Du“ steht nur noch an Nachrichten aus deinem Ordner „Gesendet“. Eine fremde Nachricht mit deiner Adresse als Absender fällt damit auf.
+- Zitate in Antworten und Weiterleitungen können das Aussehen deines eigenen Textes nicht mehr verändern.
+
 ### Behoben
 
 - Manche Nachrichten blieben leer, obwohl sie Text enthielten, zum Beispiel der Verifizierungscode von ELSTER.
 - In Nachrichten mit Tabellen standen schmale Überschriften Buchstabe für Buchstabe untereinander.
+- Präparierte Nachrichten konnten Depesche einfrieren oder den Arbeitsspeicher füllen.
+- Aus einer Nachricht kopierter Text brachte blockierte externe Bilder mit und lud sie beim Einfügen. Solche Bilder fallen jetzt weg.
+- Das Installationsprogramm lädt keine fremden DLL-Dateien mehr, die neben ihm im Ordner „Downloads“ liegen.
 
 ## 0.4.1 – 2026-12-31
 

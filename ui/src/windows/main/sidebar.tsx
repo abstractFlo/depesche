@@ -1,8 +1,8 @@
-import { Archive, ChevronDown, CircleAlert, CloudOff, FileText, Folder as FolderIcon, Inbox, Layers, type LucideIcon, Mails, OctagonAlert, PenLine, Plus, RefreshCw, Send, Settings as SettingsIcon, Star, Tag, Trash2 } from "lucide-react";
+import { Archive, ChevronDown, CircleAlert, CircleArrowUp, CloudOff, FileText, Folder as FolderIcon, Inbox, Layers, type LucideIcon, Mails, OctagonAlert, PenLine, Plus, RefreshCw, Send, Settings as SettingsIcon, Star, Tag, Trash2 } from "lucide-react";
 import { type DragEvent, type MouseEvent, type ReactNode, useState } from "react";
 import { AccountMark, initialOf } from "../../components/account-mark";
 import { useContextMenu } from "../../components/context-menu";
-import { IconButton } from "../../components/controls";
+import { Button, IconButton } from "../../components/controls";
 import type { Account } from "../../core/bindings/Account";
 import type { FolderId } from "../../core/bindings/FolderId";
 import type { FolderRole } from "../../core/bindings/FolderRole";
@@ -11,10 +11,10 @@ import type { Label } from "../../core/bindings/Label";
 import type { MessageId } from "../../core/bindings/MessageId";
 import type { Navigation } from "../../core/bindings/Navigation";
 import type { SyncState } from "../../core/bindings/SyncState";
-import { useSyncStates } from "../../core/queries";
+import { useSyncStates, useUpdate } from "../../core/queries";
 import { errorText, folderName } from "../../core/text";
 import { useNavigationMenus } from "./menus";
-import { ACCOUNTS, MAIL, useOpenPage } from "./pages";
+import { ACCOUNTS, MAIL, UPDATES, useOpenPage } from "./pages";
 import { DRAG_TYPE, type View, accountOf, isSameView } from "./selection";
 
 const ROLE_ICONS: Record<FolderRole, LucideIcon> = { inbox: Inbox, drafts: FileText, sent: Send, archive: Archive, junk: OctagonAlert, trash: Trash2, all: Mails, other: FolderIcon };
@@ -134,6 +134,7 @@ interface SidebarProps {
 export function Sidebar({ accounts, labels, navigation, view, onView, onMove, onDeleteFolder, onClearFolder }: SidebarProps) {
   const openPage = useOpenPage();
   const states = useSyncStates();
+  const { data: update } = useUpdate();
   const openMenu = useContextMenu();
   const menus = useNavigationMenus(navigation.folders, onDeleteFolder, onClearFolder);
   const entry = (target: View, unread: number) => ({ active: isSameView(view, target), onOpen: () => onView(target), onMenu: (event: MouseEvent) => openMenu(event, menus.view(target, unread)) });
@@ -177,9 +178,14 @@ export function Sidebar({ accounts, labels, navigation, view, onView, onMove, on
           ))}
         </section>
       </nav>
-      <div className="flex gap-1 pb-1 pl-3.5">
+      <div className="flex items-center gap-1 pr-2.5 pb-1 pl-3.5">
         <IconButton icon={SettingsIcon} label="Einstellungen" keys="Strg+," onClick={() => openPage(ACCOUNTS)} />
         <IconButton icon={Plus} label="Konto hinzufügen" onClick={() => openPage({ kind: "account", id: null, back: MAIL })} />
+        {update && (
+          <Button look="primary" icon={CircleArrowUp} className="ml-auto" data-tip={`Version ${update.version} ist da`} onClick={() => openPage(UPDATES)}>
+            Update
+          </Button>
+        )}
       </div>
     </div>
   );
@@ -203,6 +209,7 @@ function RailButton({ label, color, isCurrent, unread, failed, onOpen, onMenu, c
 export function Rail({ accounts, navigation, view, onView }: Pick<SidebarProps, "accounts" | "navigation" | "view" | "onView">) {
   const openPage = useOpenPage();
   const states = useSyncStates();
+  const { data: update } = useUpdate();
   const openMenu = useContextMenu();
   const menus = useNavigationMenus(navigation.folders);
   const currentAccount = accountOf(view, navigation.folders);
@@ -231,7 +238,8 @@ export function Rail({ accounts, navigation, view, onView }: Pick<SidebarProps, 
           );
         })}
       </nav>
-      <IconButton icon={SettingsIcon} label="Einstellungen" keys="Strg+," className="mb-1" onClick={() => openPage(ACCOUNTS)} />
+      {update && <IconButton icon={CircleArrowUp} label={`Update: Version ${update.version} ist da`} active onClick={() => openPage(UPDATES)} />}
+      <IconButton icon={SettingsIcon} label="Einstellungen" keys="Strg+," className="mt-1 mb-1" onClick={() => openPage(ACCOUNTS)} />
     </div>
   );
 }

@@ -105,3 +105,13 @@ pub struct AccountStatus {
     pub account_id: AccountId,
     pub state: SyncState,
 }
+
+/// A newer version of the app.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
+#[serde(rename_all = "camelCase")]
+pub struct Release {
+    pub version: String,
+    /// What changes with it: its section of CHANGELOG.md.
+    pub notes: String,
+}

@@ -116,6 +116,11 @@ impl ComposeService {
         self.drafts.draft(id)
     }
 
+    /// Whether a message is on its way to a server, which ending the app would cut off.
+    pub fn is_sending(&self) -> bool {
+        !self.sending.lock().unwrap_or_else(PoisonError::into_inner).is_empty()
+    }
+
     /// Sends a draft. It stays a draft until the server has taken the message.
     pub async fn send(&self, id: DraftId) -> Result<()> {
         let _sending = Sending::begin(&self.sending, id).ok_or_else(|| Error::Refused("the message is already being sent".to_owned()))?;
@@ -227,8 +232,7 @@ impl ComposeService {
     }
 
     fn quotable(&self, id: MessageId) -> Result<String> {
-        let body = self.format.body(&self.messages.source(id)?);
-        Ok(body.html.unwrap_or_else(|| self.format.to_html(&body.text)))
+        Ok(self.format.quote(&self.messages.source(id)?))
     }
 
     /// Puts body, signature and quote together, as HTML with its text version or as text alone.

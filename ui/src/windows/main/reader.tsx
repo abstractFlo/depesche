@@ -10,7 +10,6 @@ import { copyEntry } from "../../components/text-menu";
 import { TextBody } from "../../components/text-body";
 import { Stage } from "../../components/window";
 import type { Account } from "../../core/bindings/Account";
-import type { EmailAddress } from "../../core/bindings/EmailAddress";
 import type { Folder } from "../../core/bindings/Folder";
 import type { Label } from "../../core/bindings/Label";
 import type { Message } from "../../core/bindings/Message";
@@ -138,9 +137,10 @@ function MessageView({ message, initiallyOpen, isOwn, isIndented, settings, labe
 const SHOWN_PEOPLE = 4;
 
 /** Who has written in the conversation. */
-function People({ messages, isOwn }: { messages: Message[]; isOwn: (person: EmailAddress | null) => boolean }) {
-  const people = [...new Map(messages.map(({ envelope: { from } }) => [from?.address.toLowerCase(), from])).values()];
-  const names = people.map((person) => (isOwn(person) ? "Du" : displayName(person)));
+function People({ messages, isOwn }: { messages: Message[]; isOwn: (message: Message) => boolean }) {
+  const senders = new Map(messages.map((message) => [`${isOwn(message)} ${message.envelope.from?.address.toLowerCase()}`, message]));
+  const people = [...senders.values()].map(({ envelope }) => envelope.from);
+  const names = [...senders.values()].map((message) => (isOwn(message) ? "Du" : displayName(message.envelope.from)));
   return (
     <div className="mt-4 flex items-center gap-3 text-[0.9375rem] text-ink-2">
       <span className="flex shrink-0">
@@ -257,7 +257,8 @@ export function Reader({ anchor, selectedCount, settings, accounts, folders, lab
   const ordered = settings.newestMessageFirst ? messages.toReversed() : messages;
 
   const own = new Set(accounts.map(({ address }) => address.toLowerCase()));
-  const isOwn = (person: EmailAddress | null) => person !== null && own.has(person.address.toLowerCase());
+  // anyone can write the user's address into a message as its sender, but only the user's own lie in the sent folder
+  const isOwn = ({ envelope: { from }, folderId }: Message) => from !== null && own.has(from.address.toLowerCase()) && folders.some(({ id, role }) => id === folderId && role === "sent");
 
   return (
     <Stage aria-label="Nachricht">
@@ -271,7 +272,7 @@ export function Reader({ anchor, selectedCount, settings, accounts, folders, lab
               message={message}
               settings={settings}
               labels={labels}
-              isOwn={isOwn(message.envelope.from)}
+              isOwn={isOwn(message)}
               isIndented={messages.length > 1}
               initiallyOpen={message.id === newest.id || message.id === anchor || opened.unread.has(message.id) || !message.seen}
             />

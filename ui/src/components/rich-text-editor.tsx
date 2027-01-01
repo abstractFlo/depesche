@@ -15,13 +15,21 @@ interface EditorProps {
   className?: string;
 }
 
+/** Takes out pictures that would be loaded from the internet: copied from a message, they would tell its sender. */
+function withoutRemoteImages(html: string): string {
+  if (!/<img/i.test(html)) return html;
+  const { body } = new DOMParser().parseFromString(html, "text/html");
+  for (const image of body.querySelectorAll('img:not([src^="data:image/"])')) image.remove();
+  return body.innerHTML;
+}
+
 export function RichTextEditor({ initialHtml, placeholder, autoFocus = false, onChange, className = "" }: EditorProps) {
   const [link, setLink] = useState<string | null>(null);
   const editor = useEditor({
     extensions: [StarterKit.configure({ heading: false, codeBlock: false, link: { openOnClick: false, defaultProtocol: "https" } }), Image.configure({ allowBase64: true }), Placeholder.configure({ placeholder })],
     content: initialHtml,
     autofocus: autoFocus ? "start" : false,
-    editorProps: { attributes: { class: "rich-text min-h-full", "aria-label": placeholder } },
+    editorProps: { transformPastedHTML: withoutRemoteImages, attributes: { class: "rich-text min-h-full", "aria-label": placeholder } },
     onUpdate: ({ editor }) => onChange(editor.isEmpty ? "" : editor.getHTML()),
   });
   const active = useEditorState({

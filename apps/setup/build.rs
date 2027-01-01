@@ -18,6 +18,9 @@ fn main() {
     // as in apps/desktop/build.rs
     if env::var("CARGO_CFG_TARGET_ENV").is_ok_and(|env| env == "msvc") {
         println!("cargo:rustc-link-arg-bins=/ignore:4099");
+        // The setup starts in the downloads folder, where a website can have put a DLL beside it. This is
+        // LOAD_LIBRARY_SEARCH_SYSTEM32: Windows takes its DLLs from its own folder only.
+        println!("cargo:rustc-link-arg-bins=/DEPENDENTLOADFLAG:0x800");
     }
     tauri_build::build();
 }

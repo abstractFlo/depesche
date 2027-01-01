@@ -1,4 +1,4 @@
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import type { AccountId } from "./bindings/AccountId";
 import type { ConversationQuery } from "./bindings/ConversationQuery";
@@ -54,6 +54,38 @@ export function useLabels() {
 export function useSignatures() {
   const client = useClient();
   return useQuery({ queryKey: ["signatures"], queryFn: () => client.signatures() });
+}
+
+export function useVersion() {
+  const client = useClient();
+  return useQuery({ queryKey: ["version"], queryFn: () => client.version() });
+}
+
+const HOUR_MS = 3_600_000;
+const UPDATE: readonly string[] = ["update"];
+
+/** The newer version, if there is one. It is looked up once, and again when `useUpdateSearch` or the user says so. */
+export function useUpdate() {
+  const client = useClient();
+  return useQuery({ queryKey: UPDATE, queryFn: () => client.findUpdate() });
+}
+
+/** Keeps looking for a newer version, since the app may run for weeks. After a failure it tries again sooner. */
+export function useUpdateSearch() {
+  const queries = useQueryClient();
+  const { dataUpdatedAt, errorUpdatedAt, isError } = useUpdate();
+  useEffect(() => {
+    const timer = window.setTimeout(() => void queries.invalidateQueries({ queryKey: UPDATE }), isError ? HOUR_MS : 6 * HOUR_MS);
+    return () => window.clearTimeout(timer);
+  }, [queries, dataUpdatedAt, errorUpdatedAt, isError]);
+}
+
+/** Installing goes on when its page is left, and is still seen when the user comes back to it. */
+export function useInstallUpdate() {
+  const client = useClient();
+  const { mutate } = useMutation({ mutationKey: UPDATE, mutationFn: () => client.installUpdate() });
+  const last = useMutationState({ filters: { mutationKey: UPDATE }, select: ({ state }) => state }).at(-1);
+  return { install: () => mutate(), isInstalling: last?.status === "pending", error: last?.error ?? null };
 }
 
 export function useSyncStates(): ReadonlyMap<AccountId, SyncState> {

@@ -35,19 +35,23 @@ export function RecipientField({ label, value, onChange, autoFocus, children }: 
       <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 py-1.5">
         {value.map((address) => {
           const isValid = LOOKS_VALID.test(address);
+          // the name can claim anything, so the address stands beside it
+          const start = address.lastIndexOf("<");
+          const name = start > 0 ? address.slice(0, start).trim() : "";
           return (
             <span key={address} onContextMenu={(event) => openMenu(event, [copyEntry("Adresse kopieren", address), "line", { label: "Entfernen", icon: X, run: () => remove(address) }])} data-tip={isValid ? address : "Das ist keine gültige Adresse"} className={`flex h-7 max-w-full items-center gap-1 rounded-lg pr-1 pl-2.5 ${isValid ? "bg-field" : "bg-danger/12 text-danger"}`}>
               <button
                 type="button"
-                className="truncate"
-                data-tip="Bearbeiten"
+                className="flex min-w-0 gap-1.5"
+                aria-label={`${address} bearbeiten`}
                 onClick={() => {
                   remove(address);
                   setText(address);
                   input.current?.focus();
                 }}
               >
-                {address.replace(/\s*<.*>$/, "") || address}
+                {name && <span className="max-w-44 truncate">{name}</span>}
+                <span className={`truncate ${name ? "text-ink-2" : ""}`}>{name ? address.slice(start + 1, -1) : address}</span>
               </button>
               <button type="button" data-tip="Entfernen" aria-label={`${address} entfernen`} onClick={() => remove(address)} className="grid size-5 place-items-center rounded-md hover:bg-selected">
                 <X size={13} aria-hidden />

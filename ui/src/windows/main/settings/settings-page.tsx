@@ -1,4 +1,4 @@
-import { ArrowLeft, AtSign, BookOpen, Keyboard, type LucideIcon, Palette, PenLine, RefreshCw, Signature as SignatureIcon, Tag } from "lucide-react";
+import { ArrowLeft, AtSign, BookOpen, CircleArrowUp, Info, Keyboard, type LucideIcon, Palette, PenLine, RefreshCw, Signature as SignatureIcon, Tag } from "lucide-react";
 import { type ComponentType, useEffect } from "react";
 import { IconButton } from "../../../components/controls";
 import { Stage, WindowLayout } from "../../../components/window";
@@ -6,11 +6,13 @@ import type { Settings } from "../../../core/bindings/Settings";
 import { AccountFolders } from "../account/account-folders";
 import { AccountForm } from "../account/account-form";
 import { MAIL, type Page, type SettingsSection, useOpenPage } from "../pages";
+import { AboutSection } from "./about-section";
 import { AccountsSection } from "./accounts-section";
 import { AppearanceSection, ComposingSection, ReadingSection, SyncSection } from "./general-sections";
 import { LabelsSection } from "./labels-section";
 import { ShortcutsSection } from "./shortcuts-section";
 import { SignaturesSection } from "./signatures-section";
+import { UpdatesSection } from "./updates-section";
 
 export interface SectionProps {
   settings: Settings;
@@ -25,6 +27,8 @@ const SECTIONS: Record<SettingsSection, { name: string; icon: LucideIcon; conten
   composing: { name: "Verfassen", icon: PenLine, content: ComposingSection },
   sync: { name: "Abruf und Hinweise", icon: RefreshCw, content: SyncSection },
   shortcuts: { name: "Tastenkürzel", icon: Keyboard, content: ShortcutsSection },
+  updates: { name: "Updates", icon: CircleArrowUp, content: UpdatesSection },
+  about: { name: "Über Depesche", icon: Info, content: AboutSection },
 };
 
 export function SettingsPage({ page, settings }: { page: Exclude<Page, { kind: "mail" }>; settings: Settings }) {

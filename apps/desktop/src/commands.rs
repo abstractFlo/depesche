@@ -4,7 +4,7 @@ use std::path::Path;
 
 use depesche_application::compose::ComposeRequest;
 use depesche_application::ports::File;
-use depesche_application::view::{AccountStatus, ConversationQuery, ConversationSummary, FolderChoice, FolderRemoval, MessageBody, Navigation};
+use depesche_application::view::{AccountStatus, ConversationQuery, ConversationSummary, FolderChoice, FolderRemoval, MessageBody, Navigation, Release};
 use depesche_application::{Error, Result};
 use depesche_domain::account::{Account, AccountProfile};
 use depesche_domain::draft::{Draft, DraftContent};
@@ -21,7 +21,7 @@ use tauri_plugin_dialog::{DialogExt, FilePath};
 use tauri_plugin_opener::OpenerExt;
 
 use crate::services::Services;
-use crate::windows;
+use crate::{updates, windows};
 
 type App<'a> = State<'a, Services>;
 
@@ -70,6 +70,9 @@ pub fn all() -> impl Fn(Invoke<Wry>) -> bool + Send + Sync + 'static {
         update_signature,
         delete_signature,
         open_link,
+        version,
+        find_update,
+        install_update,
     ]
 }
 
@@ -319,6 +322,24 @@ fn open_link(handle: AppHandle, url: String) -> Result<()> {
         return Err(Error::Refused(format!("this kind of link is not opened: {url}")));
     }
     handle.opener().open_url(url, None::<&str>).map_err(|error| Error::Refused(error.to_string()))
+}
+
+// ---- updates ----
+
+#[tauri::command]
+fn version(handle: AppHandle) -> String {
+    handle.package_info().version.to_string()
+}
+
+#[tauri::command]
+async fn find_update(handle: AppHandle) -> Result<Option<Release>> {
+    updates::find(&handle).await
+}
+
+/// Installs what `find_update` found. That ends the app, so this only comes back when it did not work.
+#[tauri::command]
+async fn install_update(handle: AppHandle) -> Result<()> {
+    updates::install(&handle).await
 }
 
 fn window_failed(error: tauri::Error) -> Error {

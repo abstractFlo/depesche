@@ -26,6 +26,8 @@ use crate::workspace::Workspace;
 const UNINSTALL: &str = "--uninstall";
 /// The same, for the copy that can delete the app's folder.
 const UNINSTALL_FROM_COPY: &str = "--uninstall-from-copy";
+/// How the app starts the program it has downloaded as its update (apps/desktop/src/updates.rs).
+const UPDATE: &str = "/UPDATE";
 /// Installing goes on in a copy too, if started beside the app: the new copy cannot be written over a running one.
 const INSTALL_FROM_COPY: &str = "--install-from-copy";
 
@@ -33,6 +35,8 @@ const INSTALL_FROM_COPY: &str = "--install-from-copy";
 #[serde(rename_all = "camelCase")]
 enum Task {
     Install,
+    /// The user has agreed in the app, so nothing is asked, and the app opens again by itself.
+    Update,
     Remove,
 }
 
@@ -117,20 +121,25 @@ fn main() {
     match argument.as_deref() {
         Some(UNINSTALL) if has_webview => Workspace::create().and_then(|workspace| workspace.start_copy(UNINSTALL_FROM_COPY)),
         Some(UNINSTALL) => remove::remove_with_plain_window(),
+        Some(UPDATE) if has_webview => Workspace::create().map(|workspace| show(Task::Update, workspace)),
         Some(UNINSTALL_FROM_COPY) => Workspace::of_copy().map(|workspace| show(Task::Remove, workspace)),
         Some(INSTALL_FROM_COPY) => Workspace::of_copy().map(|workspace| show(Task::Install, workspace)),
         _ if has_webview && is_beside_the_app() => Workspace::create().and_then(|workspace| workspace.start_copy(INSTALL_FROM_COPY)),
         _ if has_webview => Workspace::create().map(|workspace| show(Task::Install, workspace)),
         _ => Workspace::create().and_then(|workspace| {
             install::install_with_plain_window(&workspace)?;
-            workspace.delete_after_exit()
+            workspace.delete_after_exit(false)
         }),
     }
     .expect("the setup did not start");
 }
 
 fn show(task: Task, workspace: Workspace) {
-    let title = if task == Task::Install { "Depesche installieren" } else { "Depesche entfernen" };
+    let title = match task {
+        Task::Install => "Depesche installieren",
+        Task::Update => "Depesche aktualisieren",
+        Task::Remove => "Depesche entfernen",
+    };
     let webview_data = workspace.webview_data();
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -164,7 +173,7 @@ fn show(task: Task, workspace: Workspace) {
         .run(|app, event| {
             if let RunEvent::Exit = event {
                 // at worst a temporary folder stays
-                let _ = app.state::<Workspace>().delete_after_exit();
+                let _ = app.state::<Workspace>().delete_after_exit(*app.state::<Task>() == Task::Update);
             }
         });
 }

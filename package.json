@@ -1,6 +1,7 @@
 {
   "name": "depesche",
   "private": true,
+  "license": "MIT",
   "packageManager": "pnpm@11.13.1",
   "type": "module",
   "scripts": {

@@ -1,5 +1,6 @@
 use std::borrow::Cow;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use base64::Engine;
 use base64::prelude::BASE64_STANDARD;
@@ -30,11 +31,19 @@ impl MessageFormat for Mime {
         let Some(message) = MessageParser::new().parse(source) else {
             return MessageBody { html: None, text: String::from_utf8_lossy(source).into_owned(), has_remote_images: false };
         };
-        let html = html_of(&message).map(|html| clean(&html, inline_images(&message)));
+        let html = html_of(&message).map(|html| clean(&html, inline_images(&message), Purpose::Reading));
         MessageBody {
             has_remote_images: html.as_deref().is_some_and(has_remote_images),
             html,
             text: message.root().text_bodies().collect::<Vec<_>>().join("\n"),
+        }
+    }
+
+    fn quote(&self, source: &[u8]) -> String {
+        let message = MessageParser::new().parse(source);
+        match message.as_ref().and_then(|message| Some(clean(&html_of(message)?, inline_images(message), Purpose::Quoting))) {
+            Some(html) => html,
+            None => self.to_html(&self.body(source).text),
         }
     }
 
@@ -74,7 +83,7 @@ impl MessageFormat for Mime {
     }
 
     fn sanitize(&self, html: &str) -> String {
-        clean(html, HashMap::new())
+        clean(html, InlineImages::default(), Purpose::Reading)
     }
 
     fn to_text(&self, html: &str) -> String {
@@ -129,7 +138,9 @@ fn html_of(message: &Message<'_>) -> Option<String> {
 /// The attachments worth listing: pictures the text shows already are not.
 fn attachments_of(message: &Message<'_>) -> Vec<Attachment> {
     let html = html_of(message).unwrap_or_default();
-    let is_shown = |part: &MessagePart<'_>| part.content_id().is_some_and(|id| html.contains(&format!("cid:{}", bare(id))));
+    let ends = |c: char| c.is_whitespace() || matches!(c, '"' | '\'' | '<' | '>');
+    let shown: HashSet<&str> = html.split("cid:").skip(1).filter_map(|rest| rest.split(ends).next()).collect();
+    let is_shown = |part: &MessagePart<'_>| part.content_id().is_some_and(|id| shown.contains(bare(id)));
     (0..)
         .zip(message.root().attachments())
         .filter(|(_, part)| !is_shown(part))
@@ -192,45 +203,110 @@ fn bare(content_id: &str) -> &str {
 }
 
 /// Pictures sent along with the HTML, as data URLs by their Content-ID.
-fn inline_images(message: &Message<'_>) -> HashMap<String, String> {
-    message
+#[derive(Default)]
+struct InlineImages {
+    /// And whether the HTML has shown them yet.
+    urls: HashMap<String, (String, AtomicBool)>,
+    repeated: AtomicUsize,
+}
+
+impl InlineImages {
+    /// Every place that shows a picture holds its own copy, and a small message can have thousands of places for a large one.
+    const MOST_REPEATED: usize = 16 << 20;
+
+    fn place(&self, id: &str) -> Option<String> {
+        let (url, is_shown) = self.urls.get(id)?;
+        let is_repeated = is_shown.swap(true, Ordering::Relaxed);
+        let fits = !is_repeated || self.repeated.fetch_add(url.len(), Ordering::Relaxed) + url.len() <= Self::MOST_REPEATED;
+        fits.then(|| url.clone())
+    }
+}
+
+fn inline_images(message: &Message<'_>) -> InlineImages {
+    let urls = message
         .parts()
         .filter_map(|part| {
             let media_type = media_type_of(&part);
             let id = bare(part.content_id()?).to_owned();
-            media_type.starts_with("image/").then(|| (id, format!("data:{media_type};base64,{}", BASE64_STANDARD.encode(part.decoded()))))
+            media_type
+                .starts_with("image/")
+                .then(|| (id, (format!("data:{media_type};base64,{}", BASE64_STANDARD.encode(part.decoded())), AtomicBool::new(false))))
         })
-        .collect()
+        .collect();
+    InlineImages { urls, repeated: AtomicUsize::new(0) }
 }
 
 // ---- making HTML safe ----
 
+#[derive(Clone, Copy, PartialEq)]
+enum Purpose {
+    /// Alone in a frame, where the sender's rules reach nothing else.
+    Reading,
+    /// Below the user's own text, in a message that other programs show. What the sender wrote must not change that text.
+    Quoting,
+}
+
+/// What a quoted element may set for itself. Nothing here moves it out of its place.
+const QUOTED_LOOKS: &[&str] = &[
+    "background",
+    "background-color",
+    "border",
+    "border-bottom",
+    "border-collapse",
+    "border-color",
+    "border-left",
+    "border-radius",
+    "border-right",
+    "border-spacing",
+    "border-style",
+    "border-top",
+    "border-width",
+    "color",
+    "direction",
+    "display",
+    "font",
+    "font-family",
+    "font-size",
+    "font-style",
+    "font-weight",
+    "height",
+    "letter-spacing",
+    "line-height",
+    "list-style",
+    "list-style-type",
+    "max-height",
+    "max-width",
+    "min-width",
+    "overflow",
+    "padding",
+    "padding-bottom",
+    "padding-left",
+    "padding-right",
+    "padding-top",
+    "text-align",
+    "text-decoration",
+    "text-transform",
+    "vertical-align",
+    "white-space",
+    "width",
+    "word-break",
+];
+
 /// Keeps what a message needs for its looks. Scripts, forms and frames go, and with them everything that acts by itself.
 /// The view adds a second fence: a frame without scripts and with its own content policy.
-fn clean(html: &str, images: HashMap<String, String>) -> String {
-    const LAYOUT: &[&str] = &[
-        "align",
-        "background",
-        "bgcolor",
-        "border",
-        "cellpadding",
-        "cellspacing",
-        "class",
-        "color",
-        "dir",
-        "face",
-        "height",
-        "size",
-        "style",
-        "valign",
-        "width",
-    ];
+fn clean(html: &str, images: InlineImages, purpose: Purpose) -> String {
+    const LAYOUT: &[&str] =
+        &["align", "background", "bgcolor", "border", "cellpadding", "cellspacing", "color", "dir", "face", "height", "size", "style", "valign", "width"];
     if is_too_deep(html) {
         return Mime.to_html(&html_to_text(html));
     }
-    ammonia::Builder::default()
-        .add_tags(["font", "style"])
-        .clean_content_tags(["script", "title"].into())
+    let mut cleaner = ammonia::Builder::default();
+    match purpose {
+        Purpose::Reading => cleaner.add_tags(["style"]).add_generic_attributes(["class"]).clean_content_tags(["script", "title"].into()),
+        Purpose::Quoting => cleaner.clean_content_tags(["script", "style", "title"].into()).filter_style_properties(QUOTED_LOOKS.iter().copied().collect()),
+    };
+    cleaner
+        .add_tags(["font"])
         .add_generic_attributes(LAYOUT)
         .add_tag_attributes("blockquote", ["type"])
         .url_schemes(["cid", "data", "http", "https", "mailto", "tel"].into())
@@ -243,7 +319,7 @@ fn clean(html: &str, images: HashMap<String, String>) -> String {
             // browsers read "DATA:", " data:" and "da\nta:" as the same scheme
             let scheme: String = scheme.chars().filter(|c| !c.is_whitespace() && !c.is_control()).collect();
             match scheme.to_ascii_lowercase().as_str() {
-                "cid" => images.get(rest).map(|image| Cow::Owned(image.clone())),
+                "cid" => images.place(rest).map(Cow::Owned),
                 "data" => (element == "img" && rest.starts_with("image/")).then_some(Cow::Borrowed(value)),
                 _ => Some(Cow::Borrowed(value)),
             }
@@ -255,6 +331,9 @@ fn clean(html: &str, images: HashMap<String, String>) -> String {
 /// Whether elements lie deeper in each other than browsers go. The cleaner's time grows with the square of the depth.
 fn is_too_deep(html: &str) -> bool {
     const DEEPEST: usize = 512;
+    /// An end inside a comment or an attribute ends nothing, so the depth counted here can be too small. This limits the
+    /// time if none of the ends were real: the cleaner looks through all open elements for each tag.
+    const MOST_WORK: usize = 2_000_000_000;
     /// They hold nothing, or end by themselves where the next one starts.
     const FLAT: &[&str] = &[
         "area", "base", "br", "col", "dd", "dt", "embed", "hr", "img", "input", "li", "link", "meta", "option", "p", "source", "tbody", "td", "tfoot", "th",
@@ -262,7 +341,9 @@ fn is_too_deep(html: &str) -> bool {
     ];
     let mut open: HashMap<String, usize> = HashMap::new();
     let mut depth = 0;
+    let (mut tags, mut starts) = (0_usize, 0_usize);
     for tag in html.split('<').skip(1) {
+        tags += 1;
         let (is_end, tag) = tag.strip_prefix('/').map_or((false, tag), |tag| (true, tag));
         let name = tag.split(|c: char| c.is_ascii_whitespace() || c == '/' || c == '>').next().unwrap_or_default().to_ascii_lowercase();
         if !name.starts_with(|c: char| c.is_ascii_alphabetic()) || FLAT.contains(&name.as_str()) {
@@ -272,6 +353,7 @@ fn is_too_deep(html: &str) -> bool {
         if !is_end {
             *count += 1;
             depth += 1;
+            starts += 1;
         } else if *count > 0 {
             // an end without a start closes nothing
             *count -= 1;
@@ -281,7 +363,7 @@ fn is_too_deep(html: &str) -> bool {
             return true;
         }
     }
-    false
+    tags.saturating_mul(starts) > MOST_WORK
 }
 
 /// Rather says so once too often: the view blocks them either way, and only this tells the user. Expects cleaned HTML.
@@ -397,7 +479,7 @@ mod tests {
 
     #[test]
     fn cleaning_leaves_no_way_around() {
-        let clean = |html: &str| clean(html, HashMap::new());
+        let clean = |html: &str| clean(html, InlineImages::default(), Purpose::Reading);
         for link in ["data:text/html,x", " DATA:text/html,x", "da\nta:text/html,x", "javascript:x", "java\tscript:x"] {
             assert!(!clean(&format!(r#"<a href="{link}">x</a>"#)).contains(":text"), "{link}");
             assert!(!clean(&format!(r#"<a href="{link}">x</a>"#)).contains("script"), "{link}");
@@ -413,7 +495,7 @@ mod tests {
 
     #[test]
     fn remote_pictures_are_noticed() {
-        let is_noticed = |html: &str| has_remote_images(&clean(html, HashMap::new()));
+        let is_noticed = |html: &str| has_remote_images(&clean(html, InlineImages::default(), Purpose::Reading));
         for html in [
             r#"<img src="https://x.test/a.png">"#,
             r#"<p style="background: url( 'https://x.test/a.png')">"#,
@@ -429,5 +511,39 @@ mod tests {
         ] {
             assert!(!is_noticed(html), "{html}");
         }
+    }
+
+    /// A small message must not become gigabytes, and one that shows its logo a few times keeps it.
+    #[test]
+    fn a_repeated_picture_stays_within_bounds() {
+        let message = |size: usize, places: usize| {
+            let places = "<img src=\"cid:a\">".repeat(places);
+            let picture = BASE64_STANDARD.encode(vec![0; size]);
+            format!(
+                "MIME-Version: 1.0\r\nContent-Type: multipart/related; boundary=b\r\n\r\n--b\r\nContent-Type: text/html\r\n\r\n{places}\r\n--b\r\nContent-Type: image/png\r\nContent-ID: <a>\r\nContent-Transfer-Encoding: base64\r\n\r\n{picture}\r\n--b--\r\n"
+            )
+        };
+        let html = |size, places| Mime.body(message(size, places).as_bytes()).html.unwrap();
+        assert!(html(1 << 20, 5_000).len() < 20 << 20);
+        assert_eq!(html(1_000, 40).matches("data:image/png").count(), 40);
+    }
+
+    #[test]
+    fn a_quote_leaves_the_answer_alone() {
+        let source =
+            b"Content-Type: text/html\r\n\r\n<style>p { display: none }</style><p class=x style=\"color: red; position: fixed; margin: -9em\">text</p>";
+        let quote = Mime.quote(source);
+        assert!(quote.contains("text") && quote.contains("color"), "{quote}");
+        for gone in ["display", "class", "position", "margin"] {
+            assert!(!quote.contains(gone), "{quote}");
+        }
+        assert!(Mime.quote(b"Subject: a\r\n\r\n1 < 2").contains("1 &lt; 2"));
+    }
+
+    /// Otherwise one message could keep the cleaner busy for hours.
+    #[test]
+    fn ends_that_end_nothing_do_not_hide_the_depth() {
+        assert!(is_too_deep(&"<div><!--</div>-->".repeat(100_000)));
+        assert!(!is_too_deep(&"<div>text</div>".repeat(20_000)));
     }
 }

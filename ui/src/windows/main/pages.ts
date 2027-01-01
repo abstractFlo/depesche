@@ -1,7 +1,7 @@
 import { createContext, useContext } from "react";
 import type { AccountId } from "../../core/bindings/AccountId";
 
-export type SettingsSection = "accounts" | "signatures" | "labels" | "appearance" | "reading" | "composing" | "sync" | "shortcuts";
+export type SettingsSection = "accounts" | "signatures" | "labels" | "appearance" | "reading" | "composing" | "sync" | "shortcuts" | "updates" | "about";
 
 /** What the main window shows. */
 export type Page =
@@ -12,6 +12,7 @@ export type Page =
 
 export const MAIL: Page = { kind: "mail" };
 export const ACCOUNTS: Page = { kind: "settings", section: "accounts" };
+export const UPDATES: Page = { kind: "settings", section: "updates" };
 
 export const PageContext = createContext<(page: Page) => void>(() => {
   throw new Error("useOpenPage is used outside of the main window");

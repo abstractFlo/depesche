@@ -45,6 +45,12 @@ export function errorText(error: unknown): string {
       return `Die lokale Datenbank meldet einen Fehler: ${error.detail}`;
     case "secrets":
       return `Windows konnte das Passwort nicht speichern oder lesen: ${error.detail}`;
+    case "updateFailed":
+      return `Das hat nicht geklappt, Depesche läuft unverändert weiter. Versuch es später noch einmal. (${error.detail})`;
+    case "updateUntrusted":
+      return `Die heruntergeladene Datei trägt nicht die Signatur von Depesche und wurde deshalb nicht installiert. (${error.detail})`;
+    case "messageUnderWay":
+      return "Eine Nachricht wird gerade gesendet oder lässt sich nicht speichern. Versuch es gleich noch einmal.";
     case "internal":
       return `In Depesche ist ein Fehler passiert. Aktualisiere, um es noch einmal zu versuchen. (${error.detail})`;
   }

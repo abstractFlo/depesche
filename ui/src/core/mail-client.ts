@@ -20,6 +20,7 @@ import type { Message } from "./bindings/Message";
 import type { MessageBody } from "./bindings/MessageBody";
 import type { MessageId } from "./bindings/MessageId";
 import type { Navigation } from "./bindings/Navigation";
+import type { Release } from "./bindings/Release";
 import type { ServerSuggestion } from "./bindings/ServerSuggestion";
 import type { Settings } from "./bindings/Settings";
 import type { Signature } from "./bindings/Signature";
@@ -87,9 +88,18 @@ export interface MailClient {
 
   openLink(url: string): Promise<void>;
 
-  /** Both return a function that ends the subscription. */
+  /** The version that is running. */
+  version(): Promise<string>;
+  /** A newer version, or `null` when this is the newest. */
+  findUpdate(): Promise<Release | null>;
+  /** Installs what `findUpdate` found. The app ends with that, so this only returns by failing. */
+  installUpdate(): Promise<void>;
+
+  /** All of them return a function that ends the subscription. */
   onChange(topic: Topic, listener: () => void): () => void;
   onSyncState(listener: (status: AccountStatus) => void): () => void;
+  /** How much of an update has arrived, in percent. */
+  onUpdateProgress(listener: (percent: number) => void): () => void;
 }
 
 /** The frame around the page, which the page draws itself. */

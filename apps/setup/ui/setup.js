@@ -92,7 +92,9 @@ function askToInstall() {
 async function install() {
   show({ title: isUpdate ? "Wird aktualisiert …" : "Wird installiert …", text: "Das dauert nur einen Moment." });
   const problem = await work("install", { folder, desktopIcon: element("choice").checked }, [1, 2, 3, 4, 5]);
+  if (problem !== null && task === "update") return show({ title: "Das hat nicht geklappt", text: `Depesche wurde nicht aktualisiert (${problem}). Konten und Nachrichten sind noch da.`, primary: { label: "Nochmal versuchen", run: install }, secondary: { label: "Depesche öffnen", run: open } });
   if (problem !== null) return show({ title: "Das hat nicht geklappt", text: `Depesche wurde nicht installiert (${problem}). Schließ die App, falls sie noch läuft, oder wähl einen anderen Ordner.`, primary: { label: "Nochmal versuchen", run: install }, secondary: { label: "Schließen", run: close }, canChooseFolder: true });
+  if (task === "update") return open();
   show({ title: isUpdate ? "Alles auf dem neuesten Stand" : "Fertig", text: "Du findest Depesche im Startmenü.", primary: { label: "Depesche öffnen", run: open }, secondary: { label: "Schließen", run: close } });
 }
 
@@ -128,9 +130,11 @@ window.addEventListener("keydown", (event) => {
 
 fold(parts.length);
 showFolder();
+if (task !== "remove") element("choice").checked = hasDesktopIcon;
 if (task === "install") {
-  element("choice").checked = hasDesktopIcon;
   askToInstall();
+} else if (task === "update") {
+  void install();
 } else {
   element("choice").onchange = () => {
     askToRemove();
