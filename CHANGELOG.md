@@ -2,7 +2,7 @@
 
 Was sich für dich in Depesche ändert, die neueste Version zuerst. Den Abschnitt einer Version zeigt auch ihre Seite unter „Releases“.
 
-## Unveröffentlicht
+## 0.5.0 – 2027-01-01
 
 ### Neu
 
