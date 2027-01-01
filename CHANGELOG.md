@@ -2,6 +2,13 @@
 
 Was sich für dich in Depesche ändert, die neueste Version zuerst. Den Abschnitt einer Version zeigt auch ihre Seite unter „Releases“.
 
+## Unveröffentlicht
+
+### Behoben
+
+- Manche Nachrichten blieben leer, obwohl sie Text enthielten, zum Beispiel der Verifizierungscode von ELSTER.
+- In Nachrichten mit Tabellen standen schmale Überschriften Buchstabe für Buchstabe untereinander.
+
 ## 0.4.1 – 2026-12-31
 
 ### Verbessert

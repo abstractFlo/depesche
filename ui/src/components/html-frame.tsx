@@ -14,7 +14,9 @@ function page(html: string, options: { dark: boolean; remoteImages: boolean }): 
   return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${policy}"><style>
     :root { color-scheme: ${options.dark ? "dark" : "light"} !important; }
     html { overflow-y: hidden; scrollbar-width: thin; }
-    body { margin: 0; overflow-wrap: anywhere; font: 14px/1.55 "Segoe UI Variable Text", "Segoe UI", sans-serif; color: ${colors.getPropertyValue("--ink")}; }
+    /* The frame takes its height from the page. A page as high as its frame, as some mail asks for, would stay at nothing. */
+    :root:root:root, :root:root:root > body { height: auto !important; min-height: 0 !important; max-height: none !important; }
+    body { margin: 0; overflow-wrap: break-word; font: 14px/1.55 "Segoe UI Variable Text", "Segoe UI", sans-serif; color: ${colors.getPropertyValue("--ink")}; }
     a { color: ${colors.getPropertyValue("--accent")}; text-underline-offset: 2px; }
     p { margin: 0 0 .75em; } img { max-width: 100%; height: auto; } pre { white-space: pre-wrap; }
     blockquote[type=cite] { margin: 0; padding-left: 12px; border-left: 1px solid; opacity: .8; }
